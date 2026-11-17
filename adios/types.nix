@@ -16,6 +16,9 @@ let
     type
     ;
 
+  # TODO: do any of these actually need the verifyNested treatment?
+  # Do they take in user-supplied types?
+  # If not, note down why they aren't getting it.
   modules = {
     types = attrsOf (
       either type (
