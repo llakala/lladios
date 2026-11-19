@@ -214,6 +214,7 @@ let
     {
       name,
       option,
+      typecheck,
       self,
       args,
       params,
@@ -224,7 +225,7 @@ let
         if option ? mutatorType then
           seq messages.mutatorTypeWarning option.mutatorType.check
         else
-          option.type.check;
+          typecheck;
     in
     (
       if mutatorInfo ? default then
@@ -306,6 +307,8 @@ let
         name:
         let
           option = options.${name};
+          typecheck =
+            if option.type.__adiosPromise or false then (callPromise option.type).check else option.type.check;
           context = "${errorPrefix} '${self.path}': in option '${name}'";
         in
         # Gross hack - if you want to always go through `merge`,
@@ -315,7 +318,7 @@ let
             {
               inherit name;
               value = addErrorContext context (
-                option.type.check (
+                typecheck (
                   if option ? mergeFunc then
                     throw messages.mergeFuncError
                   else
@@ -324,10 +327,12 @@ let
                         inherit
                           name
                           option
+                          typecheck
                           self
                           args
                           params
                           ;
+
                         # include default as a mutator
                         ${if option ? default || option ? defaultFunc then "default" else null} =
                           if option ? defaultFunc then
@@ -370,7 +375,7 @@ let
           [
             {
               inherit name;
-              value = addErrorContext context (option.type.check params.${name});
+              value = addErrorContext context (typecheck params.${name});
             }
           ]
         else if option ? defaultFunc then
@@ -384,7 +389,7 @@ let
             [
               {
                 inherit name;
-                value = addErrorContext context (option.type.check (callFunctionWith args option.defaultFunc));
+                value = addErrorContext context (typecheck (callFunctionWith args option.defaultFunc));
               }
             ]
         # default value
@@ -393,7 +398,7 @@ let
             {
               inherit name;
               value = addErrorContext context (
-                option.type.check (
+                typecheck (
                   if option.default.__adiosPromise or false then callPromise option.default else option.default
                 )
               );

@@ -6,6 +6,7 @@ let
     any
     attrs
     attrsOf
+    bool
     either
     function
     listOf
@@ -29,9 +30,18 @@ let
       )
     );
 
+    # TODO: is specifying resolve here faster than only checking for the promise attribute?
+    # TODO: should this go elsewhere?
+    # TODO: any more-efficient struct overrides?
+    promise = struct "promise" {
+      __adiosPromise = bool;
+      resolve = function;
+    };
+
     normalOption =
       (struct "option" {
-        inherit type;
+        # TODO: benchmark new type against pre-promise types, optimise
+        type = either type modules.promise;
         description = string;
         default = any;
         defaultFunc = function; # deprecated
