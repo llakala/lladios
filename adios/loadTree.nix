@@ -412,6 +412,7 @@ let
   recomputeOptions = computeOptions' "while calling";
 in
 # Directly passed values for options in the eval stage
+# TODO: try implementing a world where this didn't exist
 evalParams:
 let
   recurse =
