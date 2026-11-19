@@ -5,6 +5,7 @@ let
     addErrorContext
     all
     attrNames
+    attrValues
     concatMap
     concatStringsSep
     filter
@@ -495,14 +496,67 @@ let
           # function is cached for all children
           recurse (fetchInput self) (if self.path == "/" then "" else self.path)
         ) (def.modules or { });
+        # Set module options, get module result.
+        type =
+          let
+            name = "module<${self.path}>";
+          in
+          types.new {
+            inherit name;
+            # This type is fundamentally lazy, since we don't do all the asserts and etc. eval-time checks on modules.
+            # May as well make it lazier where possible.
+            verify = isAttrs;
+            # This logic is based on computeOptions', with the unnecessary logic stripped out.
+            # computeOptions' is used under the hood in the apply function below, so this is the usual duplicated verification logic.
+            # NOTE: Assertions are always handled lazily.
+            # They probably should not be relied on to decide which of a set of types is applicable to a value, so they don't need to be checked here.
+            # If that's a real usecase, this could perhaps be adjusted for that - but if it's too computationally expensive, it's not worth it.
+            verifyNested =
+              verifyVariant: params:
+              # Check that values passed are actually options.
+              assert
+                params == { }
+                || removeAttrs params (attrNames self.options) == { }
+                || messages.mkMissingParamsError self errorPrefix self.options params;
+              all (v: v) (
+                attrValues (
+                  # Propagate verify check to each option's type.
+                  mapAttrs (
+                    name: value:
+                    let
+                      maybeType = self.options.${name}.type;
+                    in
+                    (if maybeType.__adiosPromise or false then callPromise maybeType else maybeType).${verifyVariant}
+                      value
+                  ) params
+                )
+              );
+
+            # Call self with the given options.
+            apply =
+              v:
+              if def ? result || def ? impl then
+                self v
+              else if v == { } then
+                computeCachedOptions { inherit self args callPromise; }
+              else
+                recomputeOptions {
+                  inherit self callPromise;
+                  params = v;
+                  args = self.recomputeArgs v;
+                };
+          };
+
         args =
           if !self ? assertions then args else runAssertionsAndDefine (callFunctionWith args) self args;
 
+        # TODO: test an actual usecase for this
         ${if def ? types then "types" else null} = addErrorContext "${errorPrefix}: in attribute 'types'" (
           checkTypedefs def.types
         );
         ${if def ? mutations then "mutations" else null} =
           checkMutations "${errorPrefix}: in attribute 'mutations'" def.mutations;
+        # TODO: test an actual usecase for this
         ${if def ? lib then "lib" else null} = addErrorContext "${errorPrefix}: in attribute 'lib'" (
           checkLib def.lib
         );
@@ -563,6 +617,10 @@ let
                       );
                   }
               ) inputArgs;
+
+              # HACK: temp for testing other stuff, impl typed inputs instead
+              inherit inputModules;
+
               results = mapAttrs (
                 name: args:
                 args.result

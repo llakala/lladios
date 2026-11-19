@@ -96,6 +96,7 @@ let
     input =
       (struct "input" {
         # Note: The lack of a type for an input means no type checking done.
+        # TODO: should inputs use their module's type by default?
         inherit type;
         path = korora.new {
           name = "pathstring";
