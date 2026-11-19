@@ -466,6 +466,10 @@ let
                 );
             }
         ) inputArgs;
+
+        # HACK: temp for testing other stuff, impl typed inputs instead
+        inherit inputModules;
+
         results = mapAttrs (
           name: args:
           args.result
