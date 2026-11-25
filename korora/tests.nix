@@ -47,7 +47,7 @@ let
 
 in
 lib.fix (
-  self:
+  _self:
   addCoverage types {
     string = {
       testInvalid = {
@@ -267,7 +267,7 @@ lib.fix (
         testApply = types.attrsOf (
           types.new {
             name = "list-doubler";
-            verify = (types.listOf types.int).verify;
+            inherit (types.listOf types.int) verify;
             apply = map (v: v * 2);
           }
         );
@@ -337,7 +337,7 @@ lib.fix (
         ];
         thrower = types.new {
           name = "thrower";
-          verify = v: throw "no";
+          verify = _v: throw "no";
           apply = v: v * 2; # has apply semantics
         };
         testApply3 = types.union [
@@ -359,7 +359,7 @@ lib.fix (
 
         testInvalid = {
           expr = testUnion.inspect 1;
-          expected = "value '1' is not of type 'union<string,bool>'";
+          expected = "value '1' is not of type 'union<string, bool>'";
         };
 
         testApplyValid = {
@@ -391,7 +391,7 @@ lib.fix (
         testApply1 = types.either types.bool worldAppender;
         thrower = types.new {
           name = "thrower";
-          verify = v: throw "no";
+          verify = _v: throw "no";
           apply = v: v * 2; # has apply semantics
         };
         testApply2 = types.either thrower types.bool;
@@ -465,7 +465,7 @@ lib.fix (
 
         testInvalid = {
           expr = testIntersection.inspect 1;
-          expected = "value '1' is not of type 'intersection<struct<1>,struct<2>>'";
+          expected = "value '1' is not of type 'intersection<struct<1>, struct<2>>'";
         };
 
         testApply = {
@@ -475,7 +475,7 @@ lib.fix (
 
         testApply2 = {
           expr = testApply.inspect 5.0;
-          expected = "value '5.0' is not of type 'intersection<doubler,int>'";
+          expected = "value '5.0' is not of type 'intersection<doubler, int>'";
         };
 
         testApplyInvalid = {
@@ -493,7 +493,7 @@ lib.fix (
         };
         negater = types.new {
           name = "negater";
-          verify = v: true;
+          verify = _v: true;
           apply = v: v * -1;
         };
         testBoth = types.both types.int positive;
@@ -589,7 +589,7 @@ lib.fix (
           }).override
             {
               verify = v: v.x + v.y != 2;
-              explain = v: "VERBOTEN";
+              explain = _v: "VERBOTEN";
             };
 
         testStructCustomVerifyNoExplain = testStructCustomVerify.override {
@@ -816,12 +816,12 @@ lib.fix (
 
         testNotList = {
           expr = testTuple.inspect "xyz";
-          expected = "in type 'tuple<string,int>': value '\"xyz\"' is not of type 'list'";
+          expected = "in type 'tuple<string, int>': value '\"xyz\"' is not of type 'list'";
         };
 
         testInvalidLength = {
           expr = testTuple.inspect [ ];
-          expected = "in type 'tuple<string,int>': expected tuple of length 2 but value '[ ]' has length 0";
+          expected = "in type 'tuple<string, int>': expected tuple of length 2 but value '[ ]' has length 0";
         };
 
         testInvalidType = {
@@ -829,7 +829,7 @@ lib.fix (
             123
             "xyz"
           ];
-          expected = "in element 0 of type 'tuple<string,int>': value '123' is not of type 'string'";
+          expected = "in element 0 of type 'tuple<string, int>': value '123' is not of type 'string'";
         };
 
         testInvalidTypeTail = {
@@ -837,7 +837,7 @@ lib.fix (
             "xyz"
             "123"
           ];
-          expected = "in element 1 of type 'tuple<string,int>': value '\"123\"' is not of type 'int'";
+          expected = "in element 1 of type 'tuple<string, int>': value '\"123\"' is not of type 'int'";
         };
       };
 

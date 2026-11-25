@@ -83,7 +83,7 @@ let
     input =
       (struct "input" {
         # Note: The lack of a type for an input means no type checking done.
-        type = type;
+        inherit type;
         path = korora.new {
           name = "pathstring";
           verify = isString;
