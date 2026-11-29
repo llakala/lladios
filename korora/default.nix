@@ -18,9 +18,8 @@
   attribute:
 
   ```nix
-  { korora }:
   let
-    t = korora.string;
+    t = types.string;
     value = 1;
   in
   t.check value
@@ -35,9 +34,8 @@
   used to determine whether a typecheck passes:
 
   ```nix
-  { korora }:
   let
-    t = korora.string;
+    t = types.string;
     value = 1;
     error = t.inspect value;
   in
@@ -55,9 +53,8 @@
   of two separate internal functions - `verify` and `explain`.
 
   ```nix
-  { korora }:
   let
-    t = korora.string;
+    t = types.string;
     value = 1;
   in
   if t.verify value then
@@ -76,9 +73,6 @@
   This allows polymorphic types to be very fast, as they only need to call the
   `verify` functions of subtypes. `explain` is only called recursively if the
   top-level type fails.
-
-  # Examples
-  For usage examples, see [tests.nix](./tests.nix).
 
   # Reference
 */
@@ -199,9 +193,7 @@ let
 in
 fix (self: {
 
-  # Utility functions
-
-  /*
+  /**
     Declare a custom type.
   */
   new =
@@ -227,11 +219,7 @@ fix (self: {
           throw (explain v);
     };
 
-  /*
-    Declare a custom type using a bool function
-
-    Deprecated, use `types.new` instead.
-  */
+  # Undocumented - remove.
   typedef =
     # Name of the type as a string
     name:
@@ -241,11 +229,7 @@ fix (self: {
       inherit name verify;
     };
 
-  /*
-    Declare a custom type using an optional<string> function.
-
-    Deprecated, use `types.new` instead.
-  */
+  # Undocumented - remove.
   typedef' =
     # Name of the type as a string
     name:
@@ -262,138 +246,175 @@ fix (self: {
       explain = verify;
     };
 
-  /*
-    Basic error function. Used internally, but also useful to throw errors in a
-    custom type.
-  */
-  typeError =
-    # value that failed the type check
-    v: "value '${toPretty v}' failed the type check";
+  # Undocumented. Maybe remove this in favor of `notOfType`
+  typeError = v: "value '${toPretty v}' failed the type check";
 
-  /*
-    Used internally, but also useful in documentation generation.
+  /**
+    Returns a "pretty" string representation of a value.
+
+    Like `lib.generators.toPretty`, but with some custom features. Used
+    internally, but also useful in documentation generation.
+
+    # Arguments
+
+    `options`
+    - `allowPrettyValues`
+      : If this is true, attrsets like { __pretty = fn; val = …; }
+        will use `fn` to convert `val` to a pretty printed representation.
+        (This means fn is type Value -> String.) False by default.
+    - `multiline`
+      : If this is true, the output is indented with newlines for attribute sets
+        and lists. True by default.
+    - `recursivelyMultiline`
+      : If this is true, subattributes and sublists will be split onto multiple
+      lines as well. True by default. Only has effect if `multiline` is true.
+    - `indent`
+      : Initial indentation. Defaults to the empty string.
+
+    `value`
+    : The value to be pretty-printed
   */
   toPretty = import ./toPretty.nix;
 
-  # Primitive types
-
-  /*
-    String
+  /**
+    Accepts a string.
   */
   string = self.new {
     name = "string";
     verify = isString;
   };
 
-  /*
-    Any
+  /**
+    Accepts any value - always passes.
   */
   any = self.new {
     name = "any";
     verify = _: true;
   };
 
-  /*
-    Never
+  /**
+    Accepts no values - always fails.
   */
   never = self.new {
     name = "never";
     verify = _: false;
   };
 
-  /*
-    Int
+  /**
+    Accepts an integer.
   */
   int = self.new {
     name = "int";
     verify = isInt;
   };
 
-  /*
-    Single precision floating point
+  /**
+    Accepts a float.
   */
   float = self.new {
     name = "float";
     verify = isFloat;
   };
 
-  /*
-    Either an int or a float
+  /**
+    Accepts either an int or a float.
   */
   number = self.new {
     name = "number";
     verify = v: isInt v || isFloat v;
   };
 
-  /*
-    Bool
+  /**
+    Accepts a boolean.
   */
   bool = self.new {
     name = "bool";
     verify = isBool;
   };
 
-  /*
-    Null
+  /**
+    Accepts the value `null`.
   */
   null = self.new {
     name = "null";
     verify = isNull;
   };
 
-  /*
-    Attribute with undefined attribute types
+  /**
+    Accepts an attribute set.
   */
   attrs = self.new {
     name = "attrs";
     verify = isAttrs;
   };
 
-  /*
-    Attribute with undefined element types
+  /**
+    Accepts a list.
   */
   list = self.new {
     name = "list";
     verify = isList;
   };
 
-  /*
-    Function
+  /**
+    Accepts a function.
   */
   function = self.new {
     name = "function";
     verify = isFunction;
   };
 
-  /*
-    Path
+  /**
+    Accepts a path.
   */
   path = self.new {
     name = "path";
     verify = isPath;
   };
 
-  /*
-    Value that may not technically be a path, but has path-like properties
-    Either an actual path `./foo`, a derivation, or a string
+  /**
+    Accepts a value that may technically not be a path, but has path-like
+    properties.
+
+    # Examples
+
+    ```nix
+    types.pathLike.verify ./foo
+    -> true
+    types.pathLike.verify pkgs.git
+    -> true
+    types.pathLike.verify "some-string"
+    -> true
+    ```
   */
   pathLike = self.new {
     name = "pathLike";
     verify = v: isPath v || v.type or null == "derivation" || isString v;
   };
 
-  /*
-    Derivation
+  /**
+    Accepts a derivation.
+
+    # Example
+
+    ```nix
+    types.derivation.verify pkgs.hello
+    -> true
   */
   derivation = self.new {
     name = "derivation";
     verify = v: v.type or null == "derivation";
   };
 
-  # Polymorphic types
+  /**
+    Accepts any Korora type.
 
-  /*
-    Type
+    # Example
+
+    ```nix
+    types.type.verify types.bool
+    -> true
+    ```
   */
   type = self.new {
     name = "type";
@@ -402,11 +423,22 @@ fix (self: {
 
   optional = warn "Adios type 'optional<t>' has been renamed to 'nullOr<t>'" self.nullOr;
 
-  /*
-    nullOr<t>
+  /**
+    Accepts either `null`, or values accepted by `<t>`.
+
+    # Arguments
+
+    `t`
+    : The type to check non-null values.
+
+    # Example
+
+    ```nix
+    (types.nullOr types.int).verify 7
+    -> true
+    ```
   */
   nullOr =
-    # Null or t
     t:
     let
       inherit (t) verify;
@@ -416,11 +448,24 @@ fix (self: {
       verify = v: v == null || verify v;
     };
 
-  /*
-    listOf<t>
+  /**
+    Accepts a list where all elements are of type `<t>`.
+
+    # Arguments
+
+    `t`
+    : The type to check each element.
+
+    # Examples
+
+    ```nix
+    (types.listOf types.string).verify [ "example" ]
+    -> true
+    (types.listOf types.bool).verify []
+    -> true
+    ```
   */
   listOf =
-    # Element type
     t:
     let
       name = "listOf<${t.name}>";
@@ -440,11 +485,24 @@ fix (self: {
         );
     };
 
-  /*
-    attrsOf<t>
+  /**
+    Accepts an attrset where all values are of type `<t>`.
+
+    # Arguments
+
+    `t`
+    : The type to check each attribute.
+
+    # Examples
+
+    ```nix
+    (types.attrsOf types.int).verify { a = 2; }
+    -> true
+    (types.attrsOf types.path).verify {}
+    -> true
+    ```
   */
   attrsOf =
-    # Attribute value type
     t:
     let
       name = "attrsOf<${t.name}>";
@@ -466,11 +524,29 @@ fix (self: {
         );
     };
 
-  /*
-    union<types...>
+  /**
+    Accepts if _any_ of the given types pass.
+
+    # Arguments
+
+    `types`
+    : A list of types that can be accepted.
+
+    # Examples
+
+    ```nix
+    let
+      type = types.union [ types.int types.string types.bool ];
+    in
+    type.verify 1
+    -> true
+    type.verify "demo"
+    -> true
+    type.verify false
+    -> true
+    ```
   */
   union =
-    # Any of <t>
     types:
     assert isList types;
     let
@@ -482,17 +558,32 @@ fix (self: {
       # TODO: custom error message
     };
 
-  /*
-    either<t1,t2>
+  /**
+    Accepts only if either of the given types pass.
+    Like `types.union`, but slightly faster and more convenient.
 
-    Like 'union', but without an `any` call. Slight micro-optimization
-    for types that are checked very often.
+    # Arguments
+
+    `t1`
+    : The first type that can be accepted.
+
+    `t2`
+    : The second type that can be accepted. Only runs if `t1` fails.
+
+    # Examples
+
+    ```nix
+    let
+      type = types.either types.attrs types.null;
+    in
+    type.verify {}
+    -> true
+    type.verify null
+    -> true
+    ```
   */
   either =
-    # Either t1
-    t1:
-    # Or t2
-    t2:
+    t1: t2:
     let
       verify1 = t1.verify;
       verify2 = t2.verify;
@@ -502,11 +593,15 @@ fix (self: {
       verify = v: verify1 v || verify2 v;
     };
 
-  /*
-    intersection<types...>
+  /**
+    Accepts a value only if _all_ of the given types pass.
+
+    # Arguments
+
+    `types`
+    : A list of types that must all be accepted.
   */
   intersection =
-    # All of <t>
     types:
     assert isList types;
     let
@@ -518,17 +613,20 @@ fix (self: {
       # TODO: custom explain message
     };
 
-  /*
-    both<t1,t2>
+  /**
+    Accepts only if both of the given types pass.
+    Like `types.intersection`, but slightly faster and more convenient.
 
-    Like 'intersection', but without an `all` call. Slight micro-optimization
-    for types that are checked very often.
+    # Arguments
+
+    `t1`
+    : The first type that must be accepted.
+
+    `t2`
+    : The second type that must be accepted.
   */
   both =
-    # Both t1
-    t1:
-    # And t2
-    t2:
+    t1: t2:
     let
       verify1 = t1.verify;
       verify2 = t2.verify;
@@ -538,15 +636,24 @@ fix (self: {
       verify = v: verify1 v && verify2 v;
     };
 
-  /*
-    rename<name, type>
+  /**
+    Renames an existing type.
 
-    Because some polymorphic types such as attrsOf inherits names from it's
-    sub-types we need to erase the name to not cause infinite recursion.
+    Because some polymorphic types (such as `types.attrsOf`) inherit names from
+    their subtypes, the name must be changed to prevent a cycle.
 
-    #### Example:
+    # Arguments
+
+    `name`
+    : The new name of the type.
+
+    `type`
+    : The type to be renamed.
+
+    # Example
+
     ```nix
-    myType = types.attrsOf (
+    types.attrsOf (
       types.rename "eitherType" (types.union [
         types.string
         myType
@@ -562,27 +669,37 @@ fix (self: {
       inherit (type) verify explain;
     };
 
-  /*
-    struct<name, members...>
+  /**
+    Accepts an attribute set where only specific attributes are allowed.
 
-    #### Example
+    # Arguments
+
+    `name`
+    : The name of the struct.
+
+    `types`
+    : An attribute set of types, where each attribute name maps to the type that
+      should be used to check it.
+
+    # Example
+
     ```nix
-    korora.struct "myStruct" {
+    types.struct "myStruct" {
       foo = types.string;
       bar = types.int;
       baz = types.optionalAttr types.bool;
     }
     ```
 
-    ### Features
+    # Features
 
-    #### Totality
+    ## Totality
 
     By default, all attribute names must be present in a struct (modulo
     `optionalAttr`). It is possible to override this by specifying _totality_.
 
     ```nix
-    (korora.struct "myStruct" {
+    (types.struct "myStruct" {
       foo = types.string;
     }).override { total = false; }
     ```
@@ -595,13 +712,13 @@ fix (self: {
     in ...
     ```
 
-    #### Unknown attribute names
+    ## Unknown attribute names
 
     By default, unknown attribute names are not allowed.
 
     It is possible to override this by specifying `unknown` on struct creation:
     ```nix
-    (korora.struct "myStruct" {
+    (types.struct "myStruct" {
       foo = types.string;
     }).override { unknown = true; }
     ```
@@ -618,7 +735,7 @@ fix (self: {
     Because Nix lacks primitive operations to iterate over attribute sets dynamically without
     allocation this function allocates one intermediate attribute set per struct verification.
 
-    #### Custom invariants
+    ## Custom invariants
 
     Custom struct verification functions can be added as such:
     ```nix
@@ -630,16 +747,16 @@ fix (self: {
     };
     ```
 
-    #### Tips
+    ## Tips
 
     Setting `total = false` is equivalent to using `optionalAttr` for every
     type. However, the algorithm that's used is different.
 
-    When `total = true` (the default), structs iterate through every member,
+    - If `total = true` (the default), structs iterate through every member,
     including optional members. If a member wasn't specified, but was optional,
     they simply skip the current iteration.
 
-    When `total = false`, structs instead iterate through every attribute that's
+    - If `total = false`, structs instead iterate through every attribute that's
     actually specified. This improves performance when most of the attributes
     are specified rarely.
 
@@ -648,6 +765,7 @@ fix (self: {
     and check for the required elements yourself in a custom `verify` function.
 
     For example:
+
     ```nix
     (types.struct "testStruct3" {
       requiredAttribute = types.int;
@@ -721,10 +839,7 @@ fix (self: {
           # custom verifier passes
           && (noCustomVerify || verify v);
     in
-    # Name of struct type as a string
-    name:
-    # Attribute set of type definitions.
-    types:
+    name: types:
     let
       mkStruct' =
         {
@@ -770,8 +885,27 @@ fix (self: {
     in
     mkStruct' { };
 
-  /*
-    optionalAttr<t>
+  /**
+    Marks a type as "optional" inside a struct. If an optional attribute isn't
+    included, the struct will still pass.
+
+    # Arguments
+
+    `t`
+    : The type that should be checked if the attribute is present.
+
+    # Example
+
+    ```nix
+    let
+      demoStruct = types.struct {
+        foo = types.int;
+        bar = types.optionalAttr types.string;
+      };
+    in
+    demoStruct.verify { foo = 2; }
+    -> true
+    ```
   */
   optionalAttr =
     t:
@@ -785,14 +919,31 @@ fix (self: {
       explain = t.explain;
     };
 
-  /*
-    enum<name, elems...>
+  /**
+    Accepts any of the given values.
+
+    # Arguments
+
+    `values`
+    : A list of values that are accepted. Unrestricted in type - any value is allowed.
+
+    # Examples
+
+    ```nix
+    (types.enum [ "foo" "bar" ]).verify "bar"
+    -> true
+
+    (types.enum [
+      "foo"
+      {}
+      null
+      [ 5 ]
+    ]).verify null
+    -> true
+    ```
   */
   enum =
-    # Name of enum type as a string
-    name:
-    # List of allowable enum members
-    elems:
+    name: elems:
     assert isList elems;
     self.new {
       inherit name;
@@ -800,11 +951,22 @@ fix (self: {
       explain = v: "in type '${name}': '${toPretty v}' is not a member of the enum";
     };
 
-  /*
-    tuple<elems...>
+  /**
+    Accepts a list where each element matches the type at that index.
+
+    # Arguments
+
+    `types`
+    : A list of types, where the type at index `i` will verify the list element at index `i`.
+
+    # Example
+
+    ```nix
+    (types.tuple [ types.int types.bool ]).verify [ 1 false ]
+    -> true
+    ```
   */
   tuple =
-    # List of tuple member types
     types:
     assert isList types;
     let
@@ -841,9 +1003,8 @@ fix (self: {
           explainFirstFailingFunction verifiers explainers tuple;
     };
 
-  /*
-    Create a wrapped type checked function.
-  */
+  # Undocumented - this isn't actually a type, and we can write a better version
+  # when apply semantics are added.
   defun =
     name: paramTypes: resultType:
     let
