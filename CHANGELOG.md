@@ -32,9 +32,7 @@ let
 
   # after
   root = ...;
-  tree = adios.eval (
-    adios.lib.importModules { directory = ./modules; }
-  );
+  tree = adios.eval root;
 ```
 
 If you previously used the `options` field when calling Adios, you should swap to an inline injection.
