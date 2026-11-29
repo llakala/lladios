@@ -10,10 +10,10 @@ Adios module definitions are plain Nix attribute sets.
 
 The module definition then needs to be _loaded_ by the adios loader function:
 ``` nix
-adios {
+adios.eval {
   options = {};
   impl = { options }: some-result;
-} {}
+}
 ```
 Module loading is responsible for
 

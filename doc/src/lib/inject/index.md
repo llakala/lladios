@@ -20,7 +20,7 @@ let
     ];
   };
 
-  tree = adios root {};
+  tree = adios.eval root;
 in
 tree.modules
 ```
@@ -102,9 +102,8 @@ let
   };
 
   module = adios.lib.inject [ base injection ];
-  tree = adios module {};
 in
-tree {} == ''
+(adios.eval module).result == ''
   You are 35 years old.
   Someday, you will be 35.1 years old.
 ''
@@ -127,9 +126,8 @@ let
   };
 
   module = adios.lib.inject [ base injection ];
-  tree = adios module {};
 in
-tree {} == ''
+(adios.eval module).result == ''
   You are 20 years old.
   Someday, you will be ABOUT 21 years old.
 ''
