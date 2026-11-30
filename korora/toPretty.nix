@@ -52,34 +52,6 @@ let
     # Regex from https://github.com/NixOS/nix/blob/d048577909e383439c2549e849c5c2f2016c997e/src/libexpr/lexer.l#L91
     if match "[a-zA-Z_][a-zA-Z0-9_'-]*" s != null then s else escapeNixString s;
 in
-/**
-  Pretty print a value, akin to `builtins.trace`.
-
-  Should probably be a builtin as well.
-
-  The pretty-printed string should be suitable for rendering default values
-  in the NixOS manual. In particular, it should be as close to a valid Nix expression
-  as possible.
-
-  # Inputs
-
-  Structured function argument
-  : allowPrettyValues
-    : If this option is true, attrsets like { __pretty = fn; val = …; }
-      will use fn to convert val to a pretty printed representation.
-      (This means fn is type Val -> String.)
-  : multiline
-    : If this option is true, the output is indented with newlines for attribute sets and lists
-  : recursivelyMultiline
-    : If this option is true and multiline is also true, subattributes
-      and sublists will be split onto multiple lines as well. This does
-      nothing if multiline is false.
-  : indent
-    : Initial indentation level
-
-  Value
-  : The value to be pretty printed
-*/
 {
   allowPrettyValues ? false,
   multiline ? true,

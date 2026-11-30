@@ -18,9 +18,8 @@ Korora is primarily intended to wrap around some value with the `check`
 attribute:
 
 ```nix
-{ korora }:
 let
-  t = korora.string;
+  t = types.string;
   value = 1;
 in
 t.check value
@@ -35,9 +34,8 @@ For cases where it doesn't make sense to throw, the `inspect` attribute can be
 used to determine whether a typecheck passes:
 
 ```nix
-{ korora }:
 let
-  t = korora.string;
+  t = types.string;
   value = 1;
   error = t.inspect value;
 in
@@ -55,9 +53,8 @@ For performance reasons, both `check` and `inspect` are implemented in terms
 of two separate internal functions - `verify` and `explain`.
 
 ```nix
-{ korora }:
 let
-  t = korora.string;
+  t = types.string;
   value = 1;
 in
 if t.verify value then
@@ -77,231 +74,264 @@ This allows polymorphic types to be very fast, as they only need to call the
 `verify` functions of subtypes. `explain` is only called recursively if the
 top-level type fails.
 
-# Examples
-For usage examples, see [tests.nix](./tests.nix).
-
 # Reference
 
 ## `types.new`
 
 Declare a custom type.
 
-structured function argument
-
-: `name`
-
-  : Name of the type as a string
-
-  `verify`
-
-  : Verification function. Returns true/false representing a success/failure.
-
-  `explain`
-
-  : Function to generate an error message when the verify function fails.
-
-
-## `types.typedef`
-
-Declare a custom type using a bool function
-
-Deprecated, use `types.new` instead.
-
-`name`
-
-: Name of the type as a string
-
-
-`verify`
-
-: Basic verification function returning a bool.
-
-
-## `types.typedef'`
-
-Declare a custom type using an optional<string> function.
-
-Deprecated, use `types.new` instead.
-
-`name`
-
-: Name of the type as a string
-
-
-`verify`
-
-: Verification function returning null on success & a string with error message on error.
-
-
-## `types.typeError`
-
-Basic error function. Used internally, but also useful to throw errors in a
-custom type.
-
-`name`
-
-: Name of the type as a string
-
-
-`v`
-
-: value that failed the type check
-
-
 ## `types.toPretty`
 
-Used internally, but also useful in documentation generation.
+Returns a "pretty" string representation of a value.
+
+Like `lib.generators.toPretty`, but with some custom features. Used
+internally, but also useful in documentation generation.
+
+### Arguments
+
+`options`
+- `allowPrettyValues`
+  : If this is true, attrsets like { __pretty = fn; val = …; }
+    will use `fn` to convert `val` to a pretty printed representation.
+    (This means fn is type Value -> String.) False by default.
+- `multiline`
+  : If this is true, the output is indented with newlines for attribute sets
+    and lists. True by default.
+- `recursivelyMultiline`
+  : If this is true, subattributes and sublists will be split onto multiple
+  lines as well. True by default. Only has effect if `multiline` is true.
+- `indent`
+  : Initial indentation. Defaults to the empty string.
+
+`value`
+: The value to be pretty-printed
 
 ## `types.string`
 
-String
+Accepts a string.
 
 ## `types.any`
 
-Any
+Accepts any value - always passes.
 
 ## `types.never`
 
-Never
+Accepts no values - always fails.
 
 ## `types.int`
 
-Int
+Accepts an integer.
 
 ## `types.float`
 
-Single precision floating point
+Accepts a float.
 
 ## `types.number`
 
-Either an int or a float
+Accepts either an int or a float.
 
 ## `types.bool`
 
-Bool
+Accepts a boolean.
 
 ## `types.null`
 
-Null
+Accepts the value `null`.
 
 ## `types.attrs`
 
-Attribute with undefined attribute types
+Accepts an attribute set.
 
 ## `types.list`
 
-Attribute with undefined element types
+Accepts a list.
 
 ## `types.function`
 
-Function
+Accepts a function.
 
 ## `types.path`
 
-Path
+Accepts a path.
 
 ## `types.pathLike`
 
-Value that may not technically be a path, but has path-like properties
-Either an actual path `./foo`, a derivation, or a string
+Accepts a value that may technically not be a path, but has path-like
+properties.
+
+### Examples
+
+```nix
+types.pathLike.verify ./foo
+-> true
+types.pathLike.verify pkgs.git
+-> true
+types.pathLike.verify "some-string"
+-> true
+```
 
 ## `types.derivation`
 
-Derivation
+Accepts a derivation.
+
+### Example
+
+```nix
+types.derivation.verify pkgs.hello
+-> true
 
 ## `types.type`
 
-Type
+Accepts any Korora type.
+
+### Example
+
+```nix
+types.type.verify types.bool
+-> true
+```
 
 ## `types.nullOr`
 
-nullOr<t>
+Accepts either `null`, or values accepted by `<t>`.
+
+### Arguments
 
 `t`
+: The type to check non-null values.
 
-: Null or t
+### Example
 
+```nix
+(types.nullOr types.int).verify 7
+-> true
+```
 
 ## `types.listOf`
 
-listOf<t>
+Accepts a list where all elements are of type `<t>`.
+
+### Arguments
 
 `t`
+: The type to check each element.
 
-: Element type
+### Examples
 
+```nix
+(types.listOf types.string).verify [ "example" ]
+-> true
+(types.listOf types.bool).verify []
+-> true
+```
 
 ## `types.attrsOf`
 
-attrsOf<t>
+Accepts an attrset where all values are of type `<t>`.
+
+### Arguments
 
 `t`
+: The type to check each attribute.
 
-: Attribute value type
+### Examples
 
+```nix
+(types.attrsOf types.int).verify { a = 2; }
+-> true
+(types.attrsOf types.path).verify {}
+-> true
+```
 
 ## `types.union`
 
-union<types...>
+Accepts if _any_ of the given types pass.
+
+### Arguments
 
 `types`
+: A list of types that can be accepted.
 
-: Any of <t>
+### Examples
 
+```nix
+let
+  type = types.union [ types.int types.string types.bool ];
+in
+type.verify 1
+-> true
+type.verify "demo"
+-> true
+type.verify false
+-> true
+```
 
 ## `types.either`
 
-either<t1,t2>
+Accepts only if either of the given types pass.
+Like `types.union`, but slightly faster and more convenient.
 
-Like 'union', but without an `any` call. Slight micro-optimization
-for types that are checked very often.
+### Arguments
 
 `t1`
-
-: Either t1
-
+: The first type that can be accepted.
 
 `t2`
+: The second type that can be accepted. Only runs if `t1` fails.
 
-: Or t2
+### Examples
 
+```nix
+let
+  type = types.either types.attrs types.null;
+in
+type.verify {}
+-> true
+type.verify null
+-> true
+```
 
 ## `types.intersection`
 
-intersection<types...>
+Accepts a value only if _all_ of the given types pass.
+
+### Arguments
 
 `types`
-
-: All of <t>
-
+: A list of types that must all be accepted.
 
 ## `types.both`
 
-both<t1,t2>
+Accepts only if both of the given types pass.
+Like `types.intersection`, but slightly faster and more convenient.
 
-Like 'intersection', but without an `all` call. Slight micro-optimization
-for types that are checked very often.
+### Arguments
 
 `t1`
-
-: Both t1
-
+: The first type that must be accepted.
 
 `t2`
-
-: And t2
-
+: The second type that must be accepted.
 
 ## `types.rename`
 
-rename<name, type>
+Renames an existing type.
 
-Because some polymorphic types such as attrsOf inherits names from it's
-sub-types we need to erase the name to not cause infinite recursion.
+Because some polymorphic types (such as `types.attrsOf`) inherit names from
+their subtypes, the name must be changed to prevent a cycle.
 
-#### Example:
+### Arguments
+
+`name`
+: The new name of the type.
+
+`type`
+: The type to be renamed.
+
+### Example
+
 ```nix
-myType = types.attrsOf (
+types.attrsOf (
   types.rename "eitherType" (types.union [
     types.string
     myType
@@ -309,23 +339,23 @@ myType = types.attrsOf (
 );
 ```
 
-`name`
-
-: Function argument
-
-
-`type`
-
-: Function argument
-
-
 ## `types.struct`
 
-struct<name, members...>
+Accepts an attribute set where only specific attributes are allowed.
 
-#### Example
+### Arguments
+
+`name`
+: The name of the struct.
+
+`types`
+: An attribute set of types, where each attribute name maps to the type that
+  should be used to check it.
+
+### Example
+
 ```nix
-korora.struct "myStruct" {
+types.struct "myStruct" {
   foo = types.string;
   bar = types.int;
   baz = types.optionalAttr types.bool;
@@ -340,7 +370,7 @@ By default, all attribute names must be present in a struct (modulo
 `optionalAttr`). It is possible to override this by specifying _totality_.
 
 ```nix
-(korora.struct "myStruct" {
+(types.struct "myStruct" {
   foo = types.string;
 }).override { total = false; }
 ```
@@ -359,7 +389,7 @@ By default, unknown attribute names are not allowed.
 
 It is possible to override this by specifying `unknown` on struct creation:
 ```nix
-(korora.struct "myStruct" {
+(types.struct "myStruct" {
   foo = types.string;
 }).override { unknown = true; }
 ```
@@ -393,11 +423,11 @@ Custom struct verification functions can be added as such:
 Setting `total = false` is equivalent to using `optionalAttr` for every
 type. However, the algorithm that's used is different.
 
-When `total = true` (the default), structs iterate through every member,
+- If `total = true` (the default), structs iterate through every member,
 including optional members. If a member wasn't specified, but was optional,
 they simply skip the current iteration.
 
-When `total = false`, structs instead iterate through every attribute that's
+- If `total = false`, structs instead iterate through every attribute that's
 actually specified. This improves performance when most of the attributes
 are specified rarely.
 
@@ -406,6 +436,7 @@ attributes are never set, it may be worth it to set `total = false`,
 and check for the required elements yourself in a custom `verify` function.
 
 For example:
+
 ```nix
 (types.struct "testStruct3" {
   requiredAttribute = types.int;
@@ -418,57 +449,67 @@ For example:
 }
 ```
 
-#### Function signature
-
 ## `types.optionalAttr`
 
-optionalAttr<t>
+Marks a type as "optional" inside a struct. If an optional attribute isn't
+included, the struct will still pass.
+
+### Arguments
 
 `t`
+: The type that should be checked if the attribute is present.
 
-: Function argument
+### Example
 
+```nix
+let
+  demoStruct = types.struct {
+    foo = types.int;
+    bar = types.optionalAttr types.string;
+  };
+in
+demoStruct.verify { foo = 2; }
+-> true
+```
 
 ## `types.enum`
 
-enum<name, elems...>
+Accepts any of the given values.
 
-`name`
+### Arguments
 
-: Name of enum type as a string
+`values`
+: A list of values that are accepted. Unrestricted in type - any value is allowed.
 
+### Examples
 
-`elems`
+```nix
+(types.enum [ "foo" "bar" ]).verify "bar"
+-> true
 
-: List of allowable enum members
-
+(types.enum [
+  "foo"
+  {}
+  null
+  [ 5 ]
+]).verify null
+-> true
+```
 
 ## `types.tuple`
 
-tuple<elems...>
+Accepts a list where each element matches the type at that index.
+
+### Arguments
 
 `types`
+: A list of types, where the type at index `i` will verify the list element at index `i`.
 
-: List of tuple member types
+### Example
 
-
-## `types.defun`
-
-Create a wrapped type checked function.
-
-`name`
-
-: Function argument
-
-
-`paramTypes`
-
-: Function argument
-
-
-`resultType`
-
-: Function argument
-
+```nix
+(types.tuple [ types.int types.bool ]).verify [ 1 false ]
+-> true
+```
 
 
