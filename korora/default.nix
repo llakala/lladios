@@ -632,7 +632,7 @@ fix (self: {
       verify2 = t2.verify;
     in
     self.new {
-      name = "all<${t1.name},${t2.name}>";
+      name = "both<${t1.name},${t2.name}>";
       verify = v: verify1 v && verify2 v;
     };
 
