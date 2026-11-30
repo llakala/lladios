@@ -98,8 +98,9 @@ let
     mapAttrs
     partition
     seq
+    trace
     ;
-  warn = builtins.warn or builtins.trace;
+  warn = builtins.warn or trace;
 
   joinKeys = list: concatStringsSep ", " (map (e: "'${e}'") list);
 
@@ -176,20 +177,18 @@ let
     in
     recurse 0;
 
-  typedefWarning = warn ''
+  typedefMessage = trace ''
     At least one of your Adios modules used `types.typedef` or `types.typedef'`.
     These functions have been deprecated in favor of `types.new`.
 
     See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-typedef-function
-  '' null;
-  nullWarning = warn ''
+    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-typedef-function'' null;
+  nullMessage = trace ''
     At least one of your Adios typechecks returned null.
     On success, typechecks should now return a string.
 
     See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-typedef-function
-  '' null;
+    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-typedef-function'' null;
 in
 fix (self: {
 
@@ -214,7 +213,7 @@ fix (self: {
         if verify v == true then
           v
         else if verify v == null then
-          seq nullWarning v
+          seq nullMessage v
         else
           throw (explain v);
     };
@@ -225,7 +224,7 @@ fix (self: {
     name:
     # Basic verification function returning a bool.
     verify:
-    seq typedefWarning self.new {
+    seq typedefMessage self.new {
       inherit name verify;
     };
 
@@ -235,7 +234,7 @@ fix (self: {
     name:
     # Verification function returning null on success & a string with error message on error.
     verify:
-    seq typedefWarning self.new {
+    seq typedefMessage self.new {
       inherit name;
       verify =
         v:
