@@ -441,7 +441,7 @@ fix (self: {
   nullOr =
     t:
     let
-      inherit (t) verify;
+      verify = t.verify;
     in
     self.new {
       name = "nullOr<${t.name}>";
@@ -797,7 +797,7 @@ fix (self: {
             ++ map (
               name:
               let
-                inherit (types.${name}) verify;
+                verify = types.${name}.verify;
               in
               # optional types don't have to be specified
               v: !v ? ${name} || verify v.${name}
@@ -805,7 +805,7 @@ fix (self: {
             ++ map (
               name:
               let
-                inherit (types.${name}) verify;
+                verify = types.${name}.verify;
               in
               if unknown then
                 v: v ? ${name} && verify v.${name}
@@ -911,7 +911,7 @@ fix (self: {
     t:
     self.new {
       name = "optionalAttr<${t.name}>";
-      inherit (t) verify;
+      verify = t.verify;
     }
     // {
       __optional = true;
