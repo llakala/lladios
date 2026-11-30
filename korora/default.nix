@@ -841,7 +841,7 @@ fix (self: {
     in
     name: types:
     let
-      mkStruct' =
+      mkStruct =
         {
           total ? true,
           unknown ? false,
@@ -880,10 +880,10 @@ fix (self: {
             );
         }
         // {
-          override = mkStruct';
+          override = mkStruct;
         };
     in
-    mkStruct' { };
+    mkStruct { };
 
   /**
     Marks a type as "optional" inside a struct. If an optional attribute isn't
