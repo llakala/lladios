@@ -1,4 +1,9 @@
-{ types, merge, promise, ... }:
+{
+  types,
+  merge,
+  promise,
+  ...
+}:
 {
   testSuccess = {
     modules = {

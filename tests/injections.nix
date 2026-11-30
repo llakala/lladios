@@ -1,4 +1,9 @@
-{ types, promise, await, ... }@adios:
+{
+  types,
+  promise,
+  await,
+  ...
+}@adios:
 {
   testBasicDefaultSetting = {
     module = adios.lib.inject [

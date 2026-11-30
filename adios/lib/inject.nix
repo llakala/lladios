@@ -28,7 +28,7 @@ let
           # left side is a promise, create a new promise that calls the old one
           lhs
           // {
-            awaiters = (lhs.awaiters or []) ++ [ rhs.await ];
+            awaiters = (lhs.awaiters or [ ]) ++ [ rhs.await ];
           }
         else
           # left side wasn't a promise, pass the prev value directly
@@ -43,16 +43,19 @@ let
             # lhs attributes that were included in rhs
             lhs' = intersectAttrs rhs lhs;
           in
-          if lhs' == {} then
+          if lhs' == { } then
             rhs
           else
-            recurse [ rhs lhs' ]
+            recurse [
+              rhs
+              lhs'
+            ]
         )
   );
 in
 foldl' (
   lhs: rhs:
-  if lhs == {} then
+  if lhs == { } then
     rhs
   else
     lhs
@@ -61,9 +64,12 @@ foldl' (
         # lhs attributes that were included in rhs
         lhs' = intersectAttrs rhs lhs;
       in
-      if lhs' == {} then
+      if lhs' == { } then
         rhs
       else
-        recurse [ rhs lhs' ]
+        recurse [
+          rhs
+          lhs'
+        ]
     )
-) {}
+) { }
