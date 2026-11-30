@@ -352,11 +352,11 @@ lib.fix (
         };
         testInvalid1 = {
           expr = testBoth.inspect (-1);
-          expected = "value '-1' is not of type 'all<int,positive>'";
+          expected = "value '-1' is not of type 'both<int,positive>'";
         };
         testInvalid2 = {
           expr = testBoth.inspect "no";
-          expected = "value '\"no\"' is not of type 'all<int,positive>'";
+          expected = "value '\"no\"' is not of type 'both<int,positive>'";
         };
       };
 
