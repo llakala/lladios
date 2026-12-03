@@ -23,8 +23,6 @@ let
     typeError = true;
     toPretty = true;
     optional = true;
-    typedef = true;
-    typedef' = true;
     new = true;
     rename = true;
   };
@@ -839,52 +837,6 @@ lib.fix (
           ];
           expected = "in element 1 of type 'tuple<string, int>': value '\"123\"' is not of type 'int'";
         };
-      };
-
-    defun =
-      let
-        check1 = types.defun "fn" [ types.string ] types.string;
-        fn1 = check1 (s: "${s}-checked");
-        check2 = types.defun "fn2" [ types.string types.int ] types.string;
-        fn2 = check2 (s: n: "${s}-${toString n}-checked");
-      in
-      {
-        testOk = {
-          expr = fn1 "foo";
-          expected = "foo-checked";
-        };
-
-        testWrongArg = {
-          expr = fn1 1;
-          expectedError.type = "ThrownError";
-        };
-
-        testWrongReturn =
-          let
-            fn = check1 (_: 2);
-          in
-          {
-            expr = fn "foo";
-            expectedError.type = "ThrownError";
-          };
-
-        testMultipleOk = {
-          expr = fn2 "bar" 0;
-          expected = "bar-0-checked";
-        };
-
-        testMultipleWrongArg = {
-          expr = fn2 "bar" true;
-          expectedError.type = "ThrownError";
-        };
-        testMultipleWrongReturn =
-          let
-            fn = check1 (_: [ ]);
-          in
-          {
-            expr = fn "bar" 0;
-            expectedError.type = "ThrownError";
-          };
       };
 
     recursiveTypes = {

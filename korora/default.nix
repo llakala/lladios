@@ -201,12 +201,6 @@ let
     in
     recurse 0;
 
-  typedefMessage = trace ''
-    At least one of your Adios modules used `types.typedef` or `types.typedef'`.
-    These functions have been deprecated in favor of `types.new`.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-typedef-function'' null;
   nullMessage = trace ''
     At least one of your Adios typechecks returned null.
     On success, typechecks should now return a string.
@@ -379,33 +373,6 @@ fix (self: {
             seq nullMessage v
           else
             throw (explain v);
-    };
-
-  # Undocumented - remove.
-  typedef =
-    # Name of the type as a string
-    name:
-    # Basic verification function returning a bool.
-    verify:
-    seq typedefMessage self.new {
-      inherit name verify;
-    };
-
-  # Undocumented - remove.
-  typedef' =
-    # Name of the type as a string
-    name:
-    # Verification function returning null on success & a string with error message on error.
-    verify:
-    seq typedefMessage self.new {
-      inherit name;
-      verify =
-        v:
-        let
-          result = verify v;
-        in
-        if result == true then true else false;
-      explain = verify;
     };
 
   # Undocumented. Maybe remove this in favor of `notOfType`
@@ -1299,36 +1266,4 @@ fix (self: {
           in
           explainFirstFailingFunction verifiers explainers tuple;
     };
-
-  # Undocumented - this isn't actually a type, and we can write a better version
-  # when apply semantics are added.
-  defun =
-    _name: paramTypes: resultType:
-    let
-      len = length paramTypes;
-      recurse =
-        i: acc:
-        if i != len then
-          # more parameters need to be passed to the function
-          let
-            type = elemAt paramTypes i;
-          in
-          if type.apply != null then
-            throw "types.defun doesn't support apply semantics yet, but they were used in param type '${type.name}"
-          else
-            value:
-            if type.verify value then
-              recurse (i + 1) (acc value)
-            else
-              throw "in argument ${toString i}: ${type.explain value}"
-        else
-        # all parameters have been passed, check return value
-        if resultType.apply != null then
-          throw "types.defun doesn't support apply semantics yet, but they were used in result type '${resultType.name}"
-        else if resultType.verify acc then
-          acc
-        else
-          throw "in return type: ${resultType.explain acc}";
-    in
-    recurse 0;
 })
