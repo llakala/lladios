@@ -780,7 +780,7 @@ fix (self: {
   struct =
     let
       verifyTotalStruct =
-        types: total: unknown: verify:
+        types: unknown: verify:
         let
           names = attrNames types;
           partioned = partition (name: types.${name}.__optional or false) names;
@@ -818,7 +818,7 @@ fix (self: {
         in
         v: isAttrs v && all (verifier: verifier v) verifiers;
       verifyNonTotalStruct =
-        types: total: unknown: verify:
+        types: unknown: verify:
         let
           noCustomVerify = verify == null;
           verifiers = mapAttrs (_: type: type.verify) types;
@@ -849,7 +849,7 @@ fix (self: {
         }:
         self.new {
           name = "struct<${name}>";
-          verify = (if total then verifyTotalStruct else verifyNonTotalStruct) types total unknown verify;
+          verify = (if total then verifyTotalStruct else verifyNonTotalStruct) types unknown verify;
           explain =
             v:
             let
