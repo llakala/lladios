@@ -6,23 +6,42 @@ let
     any
     attrs
     attrsOf
+    bool
     either
     function
     listOf
     new
     optionalAttr
-    rename
     string
     struct
     type
     ;
 
+  # TODO: do any of these actually need the verifyNested treatment?
+  # Do they take in user-supplied types?
+  # If not, note down why they aren't getting it.
   modules = {
-    types = attrsOf (either type (rename "subtypedef" modules.types));
+    types = attrsOf (
+      either type (
+        modules.types.override {
+          name = "subtypedef";
+          apply = null;
+        }
+      )
+    );
+
+    # TODO: is specifying resolve here faster than only checking for the promise attribute?
+    # TODO: should this go elsewhere?
+    # TODO: any more-efficient struct overrides?
+    promise = struct "promise" {
+      __adiosPromise = bool;
+      resolve = function;
+    };
 
     normalOption =
       (struct "option" {
-        inherit type;
+        # TODO: benchmark new type against pre-promise types, optimise
+        type = either type modules.promise;
         description = string;
         default = any;
         defaultFunc = function; # deprecated
@@ -70,21 +89,25 @@ let
       new {
         name = "option";
         verify = v: if v ? options then verifySubOptions v else verifyNormalOption v;
+        apply = null;
         explain = v: if v ? options then explainSubOptions v else explainNormalOption v;
       };
 
     input =
       (struct "input" {
         # Note: The lack of a type for an input means no type checking done.
-        type = type;
+        # TODO: should inputs use their module's type by default?
+        inherit type;
         path = korora.new {
           name = "pathstring";
           verify = isString;
+          apply = null;
         };
         options = attrs;
         from = korora.new {
           name = "from";
           verify = isFunction;
+          apply = null;
         };
       }).override
         {
@@ -100,7 +123,14 @@ let
 
     mutation = attrs;
 
-    lib = attrsOf (either function (rename "sublib" modules.lib));
+    lib = attrsOf (
+      either function (
+        modules.lib.override {
+          name = "sublib";
+          apply = null;
+        }
+      )
+    );
 
     assertions = listOf (
       struct "assertion" {

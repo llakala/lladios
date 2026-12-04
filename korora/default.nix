@@ -9,13 +9,48 @@
     - Primitive types (`string`, `int`, etc)
     - Polymorphic types (`union`, `attrsOf`, etc)
     - Struct types
+    - Lazy types (`lazy.attrsOf`, etc)
+    - Unsafe types (`either` with lazy types, etc)
 
-  # Basic usage
+  # Usage
 
-  ## Checking (throws on error)
+  ## Defining types
 
-  Korora is primarily intended to wrap around some value with the `check`
-  attribute:
+  Korora exposes a set of basic types and several polymorphic types. This API
+  should be powerful enough for most purposes.
+
+  ```nix
+  {
+    t1 = types.int;
+    t2 = types.attrsOf types.int;
+    t3 = types.either (types.attrsOf types.int) (types.listOf types.bool);
+    t4 = types.struct "someStructName" {
+      a = types.path;
+      b = types.optionalAttr types.bool;
+      c = types.listOf (types.nullOr types.string);
+    };
+    t5 = types.enum "someEnumName" [
+      "a"
+      null
+      28
+      [ 1 8 15 ]
+    ];
+  }
+  ```
+
+  See also the documentation on `types.new` for declaring custom types.
+
+  # Calling types yourself
+
+  Korora is primarily intended for usage within Adios, where typechecks are
+  automatically run for module options. However, Korora can be used in other
+  contexts as a generic typing library for Nix. To do this, one should be
+  familar with the API exposed by a type.
+
+  ## Checking a value (throws on error)
+
+  Korora types expose a `check` function. This is the attribute used by Adios,
+  and is likely to fit most usecases.
 
   ```nix
   let
@@ -25,13 +60,18 @@
   t.check value
   ```
 
-  On success, `check` returns the value that was passed in.
-  On failure, it throws an error message.
+  On success, `check` returns the input value `v`. If the type had apply
+  semantics, it instead returns the result of `apply v`.
+
+  On failure, `check` throws an error message, using the type's `explain`
+  function if it was defined.
 
   ## Inspecting (doesn't throw on error)
 
-  For cases where it doesn't make sense to throw, the `inspect` attribute can be
-  used to determine whether a typecheck passes:
+  For cases where it doesn't make sense to throw (such as testing), the
+  `inspect` attribute can be used to determine whether a typecheck passes. This
+  is currently an implementation detail for testing Korora, and it may change in
+  the future.
 
   ```nix
   let
@@ -47,32 +87,11 @@
 
   On success, `inspect` returns null. On failure, it returns an error message as a string.
 
-  ## Checking status and rationale separately
+  ## Other attributes
 
-  For performance reasons, both `check` and `inspect` are implemented in terms
-  of two separate internal functions - `verify` and `explain`.
-
-  ```nix
-  let
-    t = types.string;
-    value = 1;
-  in
-  if t.verify value then
-    # handle success case
-  else
-    let
-      error = t.explain value;
-    in
-    # use the error message however you wish
-  ```
-
-  `verify` returns true/false, which returns whether the typecheck passed.
-  `explain` returns a string representing _why_ the typecheck failed. This
-  function should only be called if `verify value == false`.
-
-  This allows polymorphic types to be very fast, as they only need to call the
-  `verify` functions of subtypes. `explain` is only called recursively if the
-  top-level type fails.
+  Types also expose the attributes used to define them - `name`, `verify`, `explain`,
+  and `apply`. These are useful when creating a custom polymorphic type. See the
+  `types.new` documentation for examples of using these attrbutes.
 
   # Reference
 */
@@ -82,10 +101,15 @@ let
     any
     attrNames
     attrValues
+    catAttrs
     concatStringsSep
+    deepSeq
     elem
     elemAt
+    filter
+    foldl'
     genList
+    head
     isAttrs
     isBool
     isFloat
@@ -102,7 +126,10 @@ let
     ;
   warn = builtins.warn or trace;
 
-  joinKeys = list: concatStringsSep ", " (map (e: "'${e}'") list);
+  concatCommas = concatStringsSep ", ";
+  getNames = catAttrs "name";
+  joinKeys = list: concatCommas (map (e: "'${e}'") list);
+  joinTypes = list: concatCommas (getNames list);
 
   toPretty = import ./toPretty.nix { indent = "    "; };
 
@@ -177,23 +204,134 @@ let
     in
     recurse 0;
 
-  typedefMessage = trace ''
-    At least one of your Adios modules used `types.typedef` or `types.typedef'`.
-    These functions have been deprecated in favor of `types.new`.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-typedef-function'' null;
   nullMessage = trace ''
     At least one of your Adios typechecks returned null.
     On success, typechecks should now return a string.
 
     See the lladios changelog for rationale and a migration guide:
     https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-typedef-function'' null;
+  renameMessage = trace ''
+    At least one of your Adios types used 'types.rename'.
+    This is deprecated in favor of <type>.override.
+
+    See the lladios changelog for more info:
+    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#rename-deprecated'' null;
+  noApplyMessage = trace ''
+    At least one of your Adios types (defined via `types.new` didn't specify an `apply` attribute.
+    'apply' allows types to return a new value upon passing. For types without apply semantics, it should be set to null.
+
+    See the lladios changelog for more info:
+    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#apply-semantics'' null;
 in
 fix (self: {
 
   /**
     Declare a custom type.
+
+    ## Examples
+
+    ```nix
+    {
+      t1 = types.new {
+        name = "positiveInteger";
+        # verify is called with some value, and returns whether the typecheck
+        # passed
+        verify = v: isInt v && v >= 0;
+        apply = null; # return the input value upon passing
+      };
+      t2 = types.new {
+        name = "nonEmptyString";
+        verify = v: isString v && length v != 0;
+        apply = null;
+        # return a custom error message when the typecheck fails
+        explain =
+          v:
+          if !isString v then
+            "value was a(n) ${typeOf v} instead of a string"
+          else
+            "value was an empty string";
+      };
+      t3 = types.new {
+        name = "intMerger";
+        verify = v: isList v && all isInt v;
+        # return the integers summed together when v passes `verify`
+        apply = v: foldl' (acc: v: acc + v) 0 list;
+      };
+      # polymorphic type
+      t4 =
+        t:
+        let
+          name = "singleton<${t.name}>";
+          # for performance, only lookup the attributes once
+          inherit (t) verify apply explain;
+        in
+        types.new {
+          inherit name;
+          verify = list: isList list && length list == 1 && verify (head list);
+          # propagate the subtype's apply function if it's defined. if not, set
+          # `apply = null` to prevent any overhead.
+          apply = if apply == null then null else v: apply (head v);
+          explain =
+            v:
+            if !isList v then
+              "in type '${name}': value was expected to be a list, but was a(n) '${typeOf v}'"
+            else if length v != 1 then
+              "in type '${name}': list was of length '${length v}', but was expected to be of length 1"
+            else
+              "in type '${name}': in element: '${explain (head v)}'";
+        };
+    }
+    ```
+
+    ## Overriding types
+
+    Recursive types can trigger infinite recursion for two reasons:
+
+    1. The name of the type recursed into itself
+    2. The subtypes were checked for apply semantics, which recursed back into the type itself
+
+    To fix these cycles, `<type>.override` can be used:
+
+    ```nix
+    let
+      recursiveType = types.attrsOf (
+        types.either types.string (
+          recursiveType.override {
+            name = "self";
+            apply = null;
+          }
+        )
+      );
+    in
+    recursiveType.check {
+      a = "demo";
+      b.c = "strings";
+    }
+    ```
+
+    If a type _does_ have apply semantics, simply setting `apply` to a function will prevent the infinite recursion.
+
+    ```nix
+    let
+      recursiveType = types.struct "recursive" {
+        signed = types.new {
+          name = "signer"; # signs the attrset as checked
+          verify = builtins.isAttrs;
+          apply = v: v // { checked = true; };
+        };
+        self = types.optionalAttr (
+          recursiveType.override {
+            # no need to override name here
+            apply = v: recursiveType.apply v;
+          }
+        );
+      };
+    in
+    recursiveType.check {
+      signed = {};
+      self.signed = {};
+    }
+    ```
   */
   new =
     {
@@ -201,48 +339,79 @@ fix (self: {
       name,
       # Verification function.
       # Returns true/false representing a success/failure.
-      verify,
+      verify ? null,
+      # Verification function which propagates verification strictness to nested types.
+      # Takes the name of the verification function (useful with the type.${verifyVariant} syntax)
+      # to call on subtypes and returns a `verify` function.
+      verifyNested ? null,
+      # Function to "apply" the type when it passes. Only necessary when a type
+      # has apply semantics. For basic types, set this to null.
+      apply ? seq noApplyMessage (warn "no 'apply' attribute in type '${name}'" null),
       # Function to generate an error message when the verify function fails.
       explain ? notOfType name,
-    }:
-    {
-      inherit name verify explain;
-      inspect = v: if verify v then null else explain v;
-      check =
-        v:
-        if verify v == true then
-          v
-        else if verify v == null then
-          seq nullMessage v
+    }@params:
+    let
+      verifyNull = verify == null;
+      verifyNestedNull = verifyNested == null;
+
+      # Prefer simple verify if provided.
+      lazyVerify = if !verifyNull then verify else verifyNested "verify";
+      # Prefer propagated verify if provided.
+      strictVerify =
+        if
+          # HACK: Making sure everything is set up correctly.
+          # (
+          #   if verifyNestedNull then
+          #     warn "${name} is not a composite type (or does not verify its contained values)" (!verifyNestedNull)
+          #   else
+          (!verifyNestedNull)
+        # )
+        then
+          verifyNested "strictVerify"
         else
-          throw (explain v);
-    };
+          verify;
+    in
+    assert
+      !(verifyNull && verifyNestedNull)
+      || warn "the type '${name}' did not supply a verify or verifyNested function." false;
+    {
+      inherit
+        name
+        explain
+        apply
+        strictVerify
+        ;
+      verify = lazyVerify;
 
-  # Undocumented - remove.
-  typedef =
-    # Name of the type as a string
-    name:
-    # Basic verification function returning a bool.
-    verify:
-    seq typedefMessage self.new {
-      inherit name verify;
-    };
-
-  # Undocumented - remove.
-  typedef' =
-    # Name of the type as a string
-    name:
-    # Verification function returning null on success & a string with error message on error.
-    verify:
-    seq typedefMessage self.new {
-      inherit name;
-      verify =
-        v:
-        let
-          result = verify v;
-        in
-        if result == true then true else false;
-      explain = verify;
+      inspect =
+        if apply == null then
+          v: if strictVerify v then null else explain v
+        else
+          v: if strictVerify v then deepSeq (apply v) null else explain v;
+      # HACK: For testing lazy types, now that inspect matches check in throw-behaviour.
+      lazyInspect =
+        if apply == null then
+          v: if lazyVerify v then null else explain v
+        else
+          v: if lazyVerify v then seq (apply v) null else explain v;
+      override = newParams: self.new (params // newParams);
+      check =
+        if apply == null then
+          v:
+          if strictVerify v then
+            v
+          else if strictVerify v == null then
+            seq nullMessage v
+          else
+            throw (explain v)
+        else
+          v:
+          if strictVerify v then
+            apply v
+          else if strictVerify v == null then
+            seq nullMessage v
+          else
+            throw (explain v);
     };
 
   # Undocumented. Maybe remove this in favor of `notOfType`
@@ -281,6 +450,7 @@ fix (self: {
   string = self.new {
     name = "string";
     verify = isString;
+    apply = null;
   };
 
   /**
@@ -289,6 +459,7 @@ fix (self: {
   any = self.new {
     name = "any";
     verify = _: true;
+    apply = null;
   };
 
   /**
@@ -297,6 +468,7 @@ fix (self: {
   never = self.new {
     name = "never";
     verify = _: false;
+    apply = null;
   };
 
   /**
@@ -305,6 +477,7 @@ fix (self: {
   int = self.new {
     name = "int";
     verify = isInt;
+    apply = null;
   };
 
   /**
@@ -313,6 +486,7 @@ fix (self: {
   float = self.new {
     name = "float";
     verify = isFloat;
+    apply = null;
   };
 
   /**
@@ -321,6 +495,7 @@ fix (self: {
   number = self.new {
     name = "number";
     verify = v: isInt v || isFloat v;
+    apply = null;
   };
 
   /**
@@ -329,6 +504,7 @@ fix (self: {
   bool = self.new {
     name = "bool";
     verify = isBool;
+    apply = null;
   };
 
   /**
@@ -337,6 +513,7 @@ fix (self: {
   null = self.new {
     name = "null";
     verify = isNull;
+    apply = null;
   };
 
   /**
@@ -345,6 +522,7 @@ fix (self: {
   attrs = self.new {
     name = "attrs";
     verify = isAttrs;
+    apply = null;
   };
 
   /**
@@ -353,6 +531,7 @@ fix (self: {
   list = self.new {
     name = "list";
     verify = isList;
+    apply = null;
   };
 
   /**
@@ -361,6 +540,7 @@ fix (self: {
   function = self.new {
     name = "function";
     verify = isFunction;
+    apply = null;
   };
 
   /**
@@ -369,6 +549,7 @@ fix (self: {
   path = self.new {
     name = "path";
     verify = isPath;
+    apply = null;
   };
 
   /**
@@ -389,6 +570,7 @@ fix (self: {
   pathLike = self.new {
     name = "pathLike";
     verify = v: isPath v || v.type or null == "derivation" || isString v;
+    apply = null;
   };
 
   /**
@@ -403,6 +585,7 @@ fix (self: {
   derivation = self.new {
     name = "derivation";
     verify = v: v.type or null == "derivation";
+    apply = null;
   };
 
   /**
@@ -417,7 +600,15 @@ fix (self: {
   */
   type = self.new {
     name = "type";
-    verify = v: v ? name && isString v.name && v ? verify && isFunction v.verify;
+    verify =
+      v:
+      v ? name
+      && isString v.name
+      && v ? verify
+      && isFunction v.verify
+      && v ? strictVerify
+      && isFunction v.verify;
+    apply = null;
   };
 
   optional = warn "Adios type 'optional<t>' has been renamed to 'nullOr<t>'" self.nullOr;
@@ -440,11 +631,13 @@ fix (self: {
   nullOr =
     t:
     let
-      verify = t.verify;
+      inherit (t) apply;
     in
     self.new {
       name = "nullOr<${t.name}>";
-      verify = v: v == null || verify v;
+      verifyNested = verifyVariant: v: v == null || t.${verifyVariant} v;
+      # `t` could accept null values and provide apply semantics - so must reverify
+      apply = if apply == null then null else v: if t.verify v then apply v else v;
     };
 
   /**
@@ -468,11 +661,13 @@ fix (self: {
     t:
     let
       name = "listOf<${t.name}>";
-      verifyAll = all t.verify;
+      verifyAll = verifyVariant: all t.${verifyVariant};
+      inherit (t) apply;
     in
     self.new {
       inherit name;
-      verify = list: isList list && verifyAll list;
+      verifyNested = verifyVariant: list: isList list && verifyAll verifyVariant list;
+      apply = if apply == null then null else map apply;
       explain =
         list:
         "in type '${name}': "
@@ -480,7 +675,8 @@ fix (self: {
           if !isList list then
             notOfType "list" list
           else
-            "in element: ${explainFirstFailingValue t.verify t.explain list}"
+            # strictVerify is more expensive but strictly more correct, prefer it when performance is not a concern
+            "in element: ${explainFirstFailingValue t.strictVerify t.explain list}"
         );
     };
 
@@ -505,11 +701,13 @@ fix (self: {
     t:
     let
       name = "attrsOf<${t.name}>";
-      verifyAll = all t.verify;
+      verifyAll = verifyVariant: all t.${verifyVariant};
+      inherit (t) apply;
     in
     self.new {
       inherit name;
-      verify = attrs: isAttrs attrs && verifyAll (attrValues attrs);
+      verifyNested = verifyVariant: attrs: isAttrs attrs && verifyAll verifyVariant (attrValues attrs);
+      apply = if apply == null then null else mapAttrs (_: apply);
       explain =
         attrs:
         "in type '${name}': "
@@ -517,7 +715,7 @@ fix (self: {
           if !isAttrs attrs then
             notOfType "attrs" attrs
           else
-            explainFirstFailingValue (key: t.verify attrs.${key}) (
+            explainFirstFailingValue (key: t.strictVerify attrs.${key}) (
               key: "in attribute '${key}': ${t.explain attrs.${key}}"
             ) (attrNames attrs)
         );
@@ -549,12 +747,47 @@ fix (self: {
     types:
     assert isList types;
     let
-      verifiers = map (t: t.verify) types;
+      name = "union<${joinTypes types}>";
+      partitioned = partition (t: t.apply == null) types;
+      verifiers =
+        verifyVariant:
+        map (t: t.${verifyVariant}) (
+          # To prevent having to use strictVerify to verify types with apply semantics,
+          # a subtype with apply semantics should be checked last
+          if partitioned.wrong == [ ] then types else (partitioned.right ++ partitioned.wrong)
+        );
     in
     self.new {
-      name = "union<${concatStringsSep "," (map (t: t.name) types)}>";
-      verify = v: any (verifier: verifier v) verifiers;
+      inherit name;
+      verifyNested =
+        verifyVariant:
+        # Putting the error down here makes the type shape-stable, and helps to
+        # prevent some infinite recursion errors
+        if length partitioned.wrong > 1 then
+          throw ''
+            type '${name}' specified multiple types with apply semantics.
+
+            These types were: <${joinTypes partitioned.wrong}>
+
+            'types.union' only allows one type to provide apply semantics. This
+            prevents an edge case where a type provides a lax verification function,
+            and then throws in the apply stage.
+
+            If you're sure that this union is safe, use 'types.unsafe.union'
+            with the types in the desired order.''
+        else
+          v: any (verifier: verifier v) (verifiers verifyVariant);
+      explain = v: "in type '${name}': '${toPretty v}' is not a member of the union";
       # TODO: custom error message
+      apply =
+        if partitioned.wrong == [ ] then
+          null
+        else
+          # Apply if necessary. This only re-verifies one type, rather than all of them.
+          let
+            inherit (head partitioned.wrong) verify apply;
+          in
+          v: if verify v then apply v else v;
     };
 
   /**
@@ -584,12 +817,39 @@ fix (self: {
   either =
     t1: t2:
     let
-      verify1 = t1.verify;
-      verify2 = t2.verify;
+      name = "either<${t1.name},${t2.name}>";
+      verify1 = verifyVariant: t1.${verifyVariant};
+      verify2 = verifyVariant: t2.${verifyVariant};
+      apply1 = t1.apply;
+      apply2 = t2.apply;
     in
     self.new {
-      name = "either<${t1.name},${t2.name}>";
-      verify = v: verify1 v || verify2 v;
+      inherit name;
+      verifyNested =
+        verifyVariant:
+        if apply1 != null && apply2 != null then
+          throw ''
+            type '${name}' had both types provide apply semantics.
+
+            To prevent unintuitive behavior, 'types.either' only allows a single type to
+            have apply semantics. This preserves important properties, like commutativity
+            of types.
+
+            If you're sure that this union is safe, use 'types.unsafe.either'
+            with the types in the desired order.''
+        else if apply1 == null then
+          # To prevent having to use strictVerify to verify types with apply semantics,
+          # a subtype with apply semantics must be checked last
+          v: verify1 verifyVariant v || verify2 verifyVariant v
+        else
+          v: verify2 verifyVariant v || verify1 verifyVariant v;
+      apply =
+        if apply1 == apply2 then
+          null
+        else if apply1 == null then
+          v: if verify1 "strictVerify" v then v else apply2 v
+        else
+          v: if verify2 "strictVerify" v then v else apply1 v;
     };
 
   /**
@@ -604,12 +864,30 @@ fix (self: {
     types:
     assert isList types;
     let
-      verifiers = map (t: t.verify) types;
+      verifiers = verifyVariant: map (t: t.${verifyVariant}) types;
+      appliers = filter (t: t.apply != null) types;
+      name = "intersection<${joinTypes types}>";
     in
     self.new {
-      name = "intersection<${concatStringsSep "," (map (t: t.name) types)}>";
-      verify = v: all (verifier: verifier v) verifiers;
-      # TODO: custom explain message
+      inherit name;
+      verifyNested =
+        verifyVariant:
+        if length appliers > 1 then
+          throw ''
+            type '${name}' tried to intersect multiple types with 'apply' semantics.
+
+            These types were: <${joinTypes appliers}>
+
+            To prevent unintuitive behavior, 'types.intersection' only allows a single
+            type to have apply semantics. This preserves important properties, like commutativity
+            of types.
+
+            If you do want multiple application steps to be performed, use 'types.unsafe.intersection'
+            with the types in the desired order.''
+        else
+          v: all (verifier: verifier v) (verifiers verifyVariant);
+      # TODO: custom explain message - see unsafe variant
+      apply = if appliers == [ ] then null else (head appliers).apply;
     };
 
   /**
@@ -627,46 +905,47 @@ fix (self: {
   both =
     t1: t2:
     let
-      verify1 = t1.verify;
-      verify2 = t2.verify;
+      verify1 = verifyVariant: t1.${verifyVariant};
+      verify2 = verifyVariant: t2.${verifyVariant};
+      apply1 = t1.apply;
+      apply2 = t2.apply;
+      name = "both<${t1.name},${t2.name}>";
     in
     self.new {
-      name = "both<${t1.name},${t2.name}>";
-      verify = v: verify1 v && verify2 v;
+      inherit name;
+      verifyNested =
+        verifyVariant:
+        if apply1 != null && apply2 != null then
+          throw ''
+            type '${name}' had both of its types specify 'apply' semantics.
+
+            To prevent unintuitive behavior, 'types.both' only allows a single type to
+            have apply semantics. This preserves important properties, like commutativity
+            of types.
+
+            If you do want both application steps to be performed, use 'types.unsafe.both'
+            with the types in the desired order.''
+        else
+          v: verify1 verifyVariant v && verify2 verifyVariant v;
+      apply =
+        if apply1 == apply2 then
+          null
+        else if apply1 == null then
+          apply1
+        else
+          apply2;
     };
 
-  /**
-    Renames an existing type.
-
-    Because some polymorphic types (such as `types.attrsOf`) inherit names from
-    their subtypes, the name must be changed to prevent a cycle.
-
-    # Arguments
-
-    `name`
-    : The new name of the type.
-
-    `type`
-    : The type to be renamed.
-
-    # Example
-
-    ```nix
-    types.attrsOf (
-      types.rename "eitherType" (types.union [
-        types.string
-        myType
-      ])
-    );
-    ```
-  */
   rename =
     name: type:
-    # TODO: properly handle optionalAttr
-    self.new {
-      inherit name;
-      inherit (type) verify explain;
-    };
+    seq renameMessage (
+      warn "types.rename used on type '${name}'" self.new {
+        inherit name;
+        inherit (type) explain;
+        verifyNested = verifyVariant: type.${verifyVariant};
+        apply = null; # prevent infrec for existing users
+      }
+    );
 
   /**
     Accepts an attribute set where only specific attributes are allowed.
@@ -704,6 +983,7 @@ fix (self: {
     ```
 
     This means that a `myStruct` struct can have any of the keys omitted. Thus these are valid:
+
     ```nix
     let
       s1 = { };
@@ -716,6 +996,7 @@ fix (self: {
     By default, unknown attribute names are not allowed.
 
     It is possible to override this by specifying `unknown` on struct creation:
+
     ```nix
     (types.struct "myStruct" {
       foo = types.string;
@@ -723,12 +1004,14 @@ fix (self: {
     ```
 
     This means that
+
     ```nix
     {
       foo = "bar";
       baz = "hello";
     }
     ```
+
     is normally invalid, but works when `unknown` is set to `true`.
 
     Because Nix lacks primitive operations to iterate over attribute sets dynamically without
@@ -737,6 +1020,7 @@ fix (self: {
     ## Custom invariants
 
     Custom struct verification functions can be added as such:
+
     ```nix
     (types.struct "testStruct2" {
       x = types.int;
@@ -780,7 +1064,8 @@ fix (self: {
   struct =
     let
       verifyTotalStruct =
-        types: unknown: verify:
+        # TODO: does this need the verify arg?
+        verifyVariant: types: unknown: verify:
         let
           names = attrNames types;
           partioned = partition (name: types.${name}.__optional or false) names;
@@ -796,7 +1081,7 @@ fix (self: {
             ++ map (
               name:
               let
-                verify = types.${name}.verify;
+                verify = types.${name}.${verifyVariant};
               in
               # optional types don't have to be specified
               v: !v ? ${name} || verify v.${name}
@@ -804,7 +1089,7 @@ fix (self: {
             ++ map (
               name:
               let
-                verify = types.${name}.verify;
+                verify = types.${name}.${verifyVariant};
               in
               if unknown then
                 v: v ? ${name} && verify v.${name}
@@ -814,14 +1099,16 @@ fix (self: {
                 # again
                 v: verify v.${name}
             ) partioned.wrong
+            # TODO: what is this for?
             ++ (if verify == null then [ ] else [ verify ]);
         in
         v: isAttrs v && all (verifier: verifier v) verifiers;
       verifyNonTotalStruct =
-        types: unknown: verify:
+        # TODO: does this need the verify arg?
+        verifyVariant: types: unknown: verify:
         let
           noCustomVerify = verify == null;
-          verifiers = mapAttrs (_: type: type.verify) types;
+          verifiers = mapAttrs (_: type: type.${verifyVariant}) types;
         in
         if unknown then
           v:
@@ -838,18 +1125,35 @@ fix (self: {
           # custom verifier passes
           && (noCustomVerify || verify v);
     in
-    name: types:
+    name': types:
     let
       mkStruct =
         {
+          name ? null,
           total ? true,
           unknown ? false,
           verify ? null,
           explain ? null,
+          apply ? false,
         }:
         self.new {
-          name = "struct<${name}>";
-          verify = (if total then verifyTotalStruct else verifyNonTotalStruct) types unknown verify;
+          name = if name != null then name else "struct<${name'}>";
+          verifyNested =
+            verifyVariant:
+            (if total then verifyTotalStruct verifyVariant else verifyNonTotalStruct verifyVariant) types
+              unknown
+              verify;
+          apply =
+            if apply != false then
+              # Allow the user to break infrec cycles
+              apply
+            else if all (t: t.apply == null) (attrValues types) then
+              null
+            else
+              let
+                appliers = mapAttrs (_: type: type.apply) types;
+              in
+              mapAttrs (name: if appliers.${name} or null == null then v: v else appliers.${name});
           explain =
             v:
             let
@@ -858,19 +1162,19 @@ fix (self: {
                 name:
                 if !v ? ${name} then
                   if !total || (types.${name}.__optional or false) then null else "missing member '${name}'"
-                else if !types.${name}.verify v.${name} then
+                else if !types.${name}.strictVerify v.${name} then
                   "in member '${name}': ${types.${name}.explain v.${name}}"
                 else
                   null
               ) names;
             in
-            "in struct '${name}': "
+            "in struct '${name'}': "
             + (
               if !isAttrs v then
                 notOfType "attrs" v
               else if explanation != null then
                 explanation
-              else if !unknown && (removeAttrs v names != { }) then
+              else if !unknown && removeAttrs v names != { } then
                 "keys [${joinKeys (attrNames (removeAttrs v names))}] are unrecognized, expected keys are [${joinKeys names}]"
               else if explain == null then
                 "failed to match custom verification function"
@@ -908,14 +1212,30 @@ fix (self: {
   */
   optionalAttr =
     t:
-    self.new {
+    let
+      create =
+        args:
+        (self.new (
+          args
+          // {
+            # If the user doesn't supply a verify function, propagate from the "contained" type.
+            # If they do supply one, then don't override it.
+            ${if !(args ? verify) && !(args ? verifyNested) then "verifyNested" else null} =
+              verifyVariant: t.${verifyVariant};
+          }
+        ))
+        // {
+          __optional = true;
+          override = newArgs: create (args // newArgs);
+          # propagate original error, optionalAttr is implementation detail
+          # note: this makes .override ignore explain, but overriding explain is
+          # silly
+          inherit (t) explain;
+        };
+    in
+    create {
       name = "optionalAttr<${t.name}>";
-      verify = t.verify;
-    }
-    // {
-      __optional = true;
-      # propagate original error, optionalAttr is implementation detail
-      explain = t.explain;
+      inherit (t) apply;
     };
 
   /**
@@ -947,6 +1267,7 @@ fix (self: {
     self.new {
       inherit name;
       verify = v: elem v elems;
+      apply = null;
       explain = v: "in type '${name}': '${toPretty v}' is not a member of the enum";
     };
 
@@ -969,19 +1290,35 @@ fix (self: {
     types:
     assert isList types;
     let
-      name = "tuple<${concatStringsSep "," (map (t: t.name) types)}>";
+      name = "tuple<${joinTypes types}>";
       len = length types;
-      verifiers = genList (
-        i:
-        let
-          verify = (elemAt types i).verify;
-        in
-        v: verify (elemAt v i)
-      ) len;
+      verifiers =
+        verifyVariant:
+        genList (
+          i:
+          let
+            verify = (elemAt types i).${verifyVariant};
+          in
+          v: verify (elemAt v i)
+        ) len;
     in
     self.new {
       inherit name;
-      verify = v: isList v && length v == len && all (verifier: verifier v) verifiers;
+      verifyNested =
+        verifyVariant: v:
+        isList v && length v == len && all (verifier: verifier v) (verifiers verifyVariant);
+      apply =
+        if all (t: t.apply == null) types then
+          null
+        else
+          v:
+          genList (
+            i:
+            let
+              inherit (elemAt types i) apply;
+            in
+            if apply == null then elemAt v i else apply (elemAt v i)
+          ) len;
       explain =
         tuple:
         if !isList tuple then
@@ -999,37 +1336,187 @@ fix (self: {
               "in element ${toString i} of type '${name}': ${type.explain tupleElem}"
             ) len;
           in
-          explainFirstFailingFunction verifiers explainers tuple;
+          explainFirstFailingFunction (verifiers "strictVerify") explainers tuple;
     };
 
-  # Undocumented - this isn't actually a type, and we can write a better version
-  # when apply semantics are added.
-  defun =
-    name: paramTypes: resultType:
-    let
-      verifyFuncs = map (type: type.verify) paramTypes;
-      len = length paramTypes;
-      recurse =
-        i: acc:
-        if i != len then
-          # more parameters need to be passed to the function
-          let
-            verify = elemAt verifyFuncs i;
-          in
-          value:
-          if verify value then
-            recurse (i + 1) (acc value)
+  # Fast `verify` functions the produce false positives and slower `verifyNested` functions that don't.
+  lazy = {
+    attrsOf =
+      t:
+      let
+        name = "lazy.attrsOf<${t.name}>";
+      in
+      self.new {
+        inherit name;
+        verify = isAttrs;
+        verifyNested = verifyVariant: v: isAttrs v && (all t.${verifyVariant} (attrValues v));
+
+        apply =
+          if t.apply == null then
+            mapAttrs (
+              k: v: if t.verify v then v else throw "in type '${name}': in attribute '${k}': ${t.explain v}"
+            )
           else
-            let
-              type = elemAt paramTypes i;
-            in
-            throw "in argument ${toString i}: ${type.explain value}"
-        else
-        # all parameters have been passed, check return value
-        if resultType.verify acc then
-          acc
-        else
-          throw "in return type: ${resultType.explain acc}";
-    in
-    recurse 0;
+            mapAttrs (
+              k: v:
+              if t.verify v then t.apply v else throw "in type '${name}': in attribute '${k}': ${t.explain v}"
+            );
+      };
+
+    listOf =
+      t:
+      let
+        name = "lazy.listOf<${t.name}>";
+        verifyAll = verifyVariant: all t.${verifyVariant};
+      in
+      self.new {
+        inherit name;
+        verify = isList;
+        verifyNested = verifyVariant: list: isList list && verifyAll verifyVariant list;
+
+        apply =
+          if t.apply == null then
+            map (v: if t.verify v then v else throw "in type '${name}': ${t.explain v}")
+          else
+            map (v: if t.verify v then t.apply v else throw "in type '${name}': ${t.explain v}");
+
+        explain =
+          list:
+          "in type '${name}': "
+          + (
+            if !isList list then
+              notOfType "list" list
+            else
+              "in element: ${explainFirstFailingValue t.strictVerify t.explain list}"
+          );
+      };
+  };
+
+  # Unsafe types
+
+  # Type ordering on creation has an effect on how the type behaves, either in apply-ordering or which apply function is chosen.
+  unsafe = {
+    /*
+      unsafe.both<t1,t2>
+
+      Like 'both', but runs any `apply` functions sequentially, in the order of the types provided.
+    */
+    both =
+      t1: t2:
+      let
+        verify1 = verifyVariant: t1.${verifyVariant};
+        verify2 = verifyVariant: t2.${verifyVariant};
+        apply1 = t1.apply;
+        apply2 = t2.apply;
+        name = "unsafe.all<${t1.name},${t2.name}>";
+      in
+      self.new {
+        inherit name;
+        verifyNested = verifyVariant: v: verify1 verifyVariant v && verify2 verifyVariant v;
+        apply =
+          if apply1 == null then
+            if apply2 == null then null else apply2
+          else if apply2 == null then
+            apply1
+          else
+            v: apply2 (apply1 v);
+      };
+
+    /*
+      unsafe.intersection<types...>
+
+      Like 'intersection', but runs all `apply` functions sequentially, in the order of the types provided.
+    */
+    intersection =
+      types:
+      assert isList types;
+      let
+        verifiers = verifyVariant: map (t: t.${verifyVariant}) types;
+        appliers = filter (t: t.apply != null) types;
+        name = "unsafe.intersection<${joinTypes types}>";
+      in
+      self.new {
+        inherit name;
+        verifyNested = verifyVariant: v: all (verifier: verifier v) (verifiers verifyVariant);
+        # TODO: custom explain message - see safe variant
+        apply = v: foldl' (apply: apply) v appliers;
+      };
+
+    /*
+      unsafe.either<t1,t2>
+
+      Like 'either', but supports multiple types with apply semantics.
+      If a value satisfies multiple types, type provision order takes precedence.
+    */
+    either =
+      t1: t2:
+      let
+        name = "unsafe.either<${t1.name},${t2.name}>";
+        verify1 = verifyVariant: t1.${verifyVariant};
+        verify2 = verifyVariant: t2.${verifyVariant};
+        apply1 = t1.apply;
+        apply2 = t2.apply;
+      in
+      self.new {
+        inherit name;
+        verifyNested = verifyVariant: v: verify1 verifyVariant v || verify2 verifyVariant v;
+        apply =
+          if apply1 == null then
+            if apply2 == null then
+              null
+            else
+              # type2 has apply semantics, type1 does not
+              v: if verify1 "verify" v then v else apply2 v
+          else if apply2 == null then
+            # type1 has apply semantics, type2 does not
+            # verify in order - this is where it differs from types.either.
+            # strictVerify necessary since types with apply semantics may be lazy, and we're making a decision.
+            v: if verify1 "strictVerify" v then apply1 v else v
+          else
+            # Both have apply semantics.
+            # Prefer the first type.
+            v: if verify1 "strictVerify" v then apply1 v else apply2 v;
+      };
+
+    /*
+      unsafe.union<types...>
+
+      Like 'union', but supports multiple types with apply semantics.
+      If a value satisfies multiple types, type provision order takes precedence.
+    */
+    union =
+      types:
+      assert isList types;
+      let
+        name = "unsafe.union<${joinTypes types}>";
+        explain = v: "in type '${name}': '${toPretty v}' is not a member of the union";
+      in
+      self.new {
+        inherit name;
+        verifyNested = verifyVariant: v: any (type: type.${verifyVariant} v) types;
+        inherit explain;
+
+        # nixpkgs' findFirst with substituted values.
+        apply =
+          v:
+          let
+            result = foldl' (
+              accumulator: element:
+              # Verification which decides what type to use must be strict, and must be applied until the type is found.
+              if !accumulator.found && (type: type.strictVerify v) element then
+                {
+                  found = true;
+                  value = element;
+                }
+              else
+                accumulator
+            ) { found = false; } types;
+          in
+          if result.found then
+            # Apply the applier if necessary.
+            (if result.value.apply != null then result.value.apply v else v)
+          else
+            (throw (explain v));
+      };
+  };
 })
