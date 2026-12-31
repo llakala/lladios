@@ -302,24 +302,21 @@ let
               inherit name;
               value = addErrorContext context (
                 option.type.check (
-                  if option ? mergeFunc then
-                    throw messages.mergeFuncError
-                  else
-                    let
-                      result = option.merge (computeMutators {
-                        inherit
-                          name
-                          option
-                          self
-                          args
-                          params
-                          ;
-                        # include default as a mutator
-                        ${if option ? default then "default" else null} =
-                          if option.default.__adiosPromise or false then callPromise option.default else option.default;
-                      });
-                    in
-                    if result.__adiosPromise or false then callPromise result else result
+                  let
+                    result = option.merge (computeMutators {
+                      inherit
+                        name
+                        option
+                        self
+                        args
+                        params
+                        ;
+                      # include default as a mutator
+                      ${if option ? default then "default" else null} =
+                        if option.default.__adiosPromise or false then callPromise option.default else option.default;
+                    });
+                  in
+                  if result.__adiosPromise or false then callPromise result else result
                 )
               );
             }

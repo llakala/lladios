@@ -25,7 +25,6 @@ let
         inherit type;
         description = string;
         default = any;
-        mergeFunc = function;
         merge = function;
         mutators = listOf string;
         example = any;
@@ -37,16 +36,14 @@ let
           verify =
             option:
             option ? type
-            # if mutators are set, then merge XOR mergeFunc must be set
-            && (!option ? mutators || (option ? merge != option ? mergeFunc));
+            # if mutators are set, then merge must be set
+            && (!option ? mutators || option ? merge);
           explain =
             option:
             if !option ? type then
               "missing member 'type'"
-            else if !option ? merge && !option ? mergeFunc then
-              "if 'mutators' are specified, 'merge' must be as well"
             else
-              "'merge' and 'mergeFunc' are disjoint, and 'mergeFunc' is deprecated";
+              "if 'mutators' are specified, 'merge' must be as well";
         };
 
     subOptions = struct "subOptions" {
