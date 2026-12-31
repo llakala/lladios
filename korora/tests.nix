@@ -484,11 +484,18 @@ lib.fix (
           expected = "in struct 'test1': missing member 'foo'";
         };
 
-        testUnknownNonTotal = {
+        testNonTotalUnknown = {
           expr = testStructNonTotalUnknown.inspect {
             bar = null;
           };
           expected = null;
+        };
+
+        testNonTotalNoUnknown = {
+          expr = testStructNonTotal.inspect {
+            bar = null;
+          };
+          expected = "in struct 'test1': keys ['bar'] are unrecognized, expected keys are ['foo']";
         };
 
         testInvalidType = {
