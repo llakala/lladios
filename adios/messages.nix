@@ -40,12 +40,6 @@ in
     See the lladios changelog for rationale and a migration guide:
     https://github.com/llakala/lladios/blob/main/CHANGELOG.md#promises-deprecations'';
 
-  implOnlyWarning = traceMessage ''
-    `impl` has been deprecated in favor of `result = promise ();`.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#promises-deprecations'';
-
   mutationFunctionWarning = traceMessage ''
     The function form of `mutations` has been deprecated.
     To let a mutation read from `args`, use `mutations."/foo".option = promise ()`.
@@ -59,15 +53,6 @@ in
     `default = promise ()`. You should do the same in your injection.
     Using the `defaultFunc` for now, as it's likely to be the one you actually
     meant.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#promises-deprecations'';
-
-  implAndResultWarning = traceMessage ''
-    Both `result` and `impl` were set.
-    This is likely from a faulty injection, where the upstream module migrated
-    to `result = promise ()`. You should do the same in your injection.
-    Using the `impl` for now, as it's likely to be the one you actually meant.
 
     See the lladios changelog for rationale and a migration guide:
     https://github.com/llakala/lladios/blob/main/CHANGELOG.md#promises-deprecations'';

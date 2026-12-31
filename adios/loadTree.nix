@@ -28,12 +28,6 @@ let
   # we call a bunch of functions with the same args, and re-call one function with
   # lots of different args. partially apply for both cases!
   callFunctionWith = args: fn: fn (intersectAttrs (functionArgs fn) args);
-  callCachedFunction =
-    fn:
-    let
-      intersectFargs = intersectAttrs (functionArgs fn);
-    in
-    args: fn (intersectFargs args);
 
   callPromiseWith =
     args: promise:
@@ -240,7 +234,7 @@ let
       mutatorPath:
       let
         resolution = fetchModuleByPath self.path mutatorPath;
-        # if a module mutates itself and sets something in the impl stage,
+        # if a module mutates itself and sets something when calling,
         # it needs access to the newest version of args, not the cached one
         args' = if self.path == mutatorPath then args else resolution.args;
         mutations = resolution.mutations.${self.path};
@@ -289,7 +283,7 @@ let
       args,
       # Defined options
       options ? self.options,
-      # parameters given explicitly in eval/impl stage
+      # parameters given explicitly in eval/call stage
       params ? { },
       # calls the given promise (pre-applied with `args`)
       callPromise,
@@ -500,18 +494,8 @@ let
           addErrorContext "${errorPrefix}: in attribute 'assertions'" (checkAssertions def.assertions);
 
         # calling this with some args fixpoint returns the module's result
-        ${if def ? result || def ? impl then "result" else null} =
-          if def ? impl then
-            if def ? result then
-              seq messages.implAndResultWarning (
-                warn "impl AND result in ${self.path}" (callCachedFunction def.impl)
-              )
-            else
-              seq messages.implOnlyWarning (warn "impl in ${self.path}" (callCachedFunction def.impl))
-          else if def.result.__adiosPromise or false then
-            callCachedPromise def.result
-          else
-            _: def.result;
+        ${if def ? result then "result" else null} =
+          if def.result.__adiosPromise or false then callCachedPromise def.result else _: def.result;
 
         # calling this with some params computes a new `args` fixpoint
         recomputeArgs =
@@ -579,13 +563,13 @@ let
 
         # given some set of params, compute a new args fixpoint, then call
         # self.result with those args
-        ${if def ? result || def ? impl then "__functor" else null} =
-          _: implParams:
-          if implParams == { } then
-            # Reuse existing args if impl isn't being passed anything new
+        ${if def ? result then "__functor" else null} =
+          _: params:
+          if params == { } then
+            # Reuse existing args if not being passed anything new
             self.args.result
           else
-            (self.recomputeArgs implParams).result;
+            (self.recomputeArgs params).result;
 
       };
     in
