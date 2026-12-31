@@ -100,7 +100,6 @@ let
     seq
     trace
     ;
-  warn = builtins.warn or trace;
 
   joinKeys = list: concatStringsSep ", " (map (e: "'${e}'") list);
 
@@ -419,8 +418,6 @@ fix (self: {
     name = "type";
     verify = v: v ? name && isString v.name && v ? verify && isFunction v.verify;
   };
-
-  optional = warn "Adios type 'optional<t>' has been renamed to 'nullOr<t>'" self.nullOr;
 
   /**
     Accepts either `null`, or values accepted by `<t>`.
