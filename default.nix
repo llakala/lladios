@@ -54,6 +54,9 @@ let
     };
 
   adios = {
+    # Breaking changes will come with a major version bump, and new features
+    # will come with a minor version bump
+    version = "2.0";
     inherit
       types
       lib
