@@ -15,9 +15,6 @@ let
   untestedTypes = {
     typeError = true;
     toPretty = true;
-    optional = true;
-    typedef = true;
-    typedef' = true;
     new = true;
   };
 

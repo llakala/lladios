@@ -3,7 +3,6 @@ let
     concatLists
     concatStringsSep
     mapAttrs
-    seq
     ;
 
   types = import ./adios/types.nix {
@@ -21,22 +20,18 @@ let
     attrs.recursively = import ./adios/merge/attrs-recursively.nix {
       inherit (types) toPretty;
     };
-    general.withPrio = messages.withPrioError;
     general.withOrder = import ./adios/merge/with-order.nix;
   };
 
   lib = {
     importModules = import ./adios/lib/importModules.nix { inherit adios; };
     inject = import ./adios/lib/inject.nix;
-    merge = seq messages.mergeMovedWarning merge;
+    merge = messages.mergeMovedError;
   };
 
-  promise = {
-    __functor = _: resolve: {
-      __adiosPromise = true;
-      inherit resolve;
-    };
-    map = seq messages.awaitWarning await;
+  promise = resolve: {
+    __adiosPromise = true;
+    inherit resolve;
   };
 
   await = await: {
@@ -59,6 +54,9 @@ let
     };
 
   adios = {
+    # Breaking changes will come with a major version bump, and new features
+    # will come with a minor version bump
+    version = "2.0";
     inherit
       types
       lib
@@ -72,15 +70,7 @@ let
         tree = loadTree tree null root;
       in
       canonicalize tree;
-    __functor =
-      _: root:
-      {
-        options ? { },
-      }:
-      let
-        tree = loadTree tree options root;
-      in
-      seq messages.callingAdiosWarning tree;
+    __functor = _: root: messages.callingAdiosError;
   };
 
 in

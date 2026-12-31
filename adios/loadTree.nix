@@ -12,28 +12,18 @@ let
     functionArgs
     intersectAttrs
     isAttrs
-    isFunction
     isString
     listToAttrs
     mapAttrs
-    seq
     split
     substring
     tail
     ;
 
-  warn = builtins.warn or builtins.trace;
-
   # call a function/promise with only its supported attributes
   # we call a bunch of functions with the same args, and re-call one function with
   # lots of different args. partially apply for both cases!
   callFunctionWith = args: fn: fn (intersectAttrs (functionArgs fn) args);
-  callCachedFunction =
-    fn:
-    let
-      intersectFargs = intersectAttrs (functionArgs fn);
-    in
-    args: fn (intersectFargs args);
 
   callPromiseWith =
     args: promise:
@@ -198,12 +188,8 @@ let
       };
     in
     _:
-    { from, ... }@inputParams:
-    if from == null then
-      seq messages.modulePathWarning (
-        warn "deprecated module path in ${self.path}" (fetchModuleByPath self.path inputParams.path)
-      )
-    else if functionArgs from == parentFargs then
+    { from, ... }:
+    if functionArgs from == parentFargs then
       # optimize for the common case where functionArgs is just `{ parent }:`
       (from parentArgs).__fetchedAdiosModule
     else
@@ -220,11 +206,7 @@ let
       default ? null,
     }@mutatorInfo:
     let
-      check =
-        if option ? mutatorType then
-          seq messages.mutatorTypeWarning option.mutatorType.check
-        else
-          option.type.check;
+      inherit (option.type) check;
     in
     (
       if mutatorInfo ? default then
@@ -240,7 +222,7 @@ let
       mutatorPath:
       let
         resolution = fetchModuleByPath self.path mutatorPath;
-        # if a module mutates itself and sets something in the impl stage,
+        # if a module mutates itself and sets something when calling,
         # it needs access to the newest version of args, not the cached one
         args' = if self.path == mutatorPath then args else resolution.args;
         mutations = resolution.mutations.${self.path};
@@ -251,12 +233,6 @@ let
             check (
               if mutations.${name}.__adiosPromise or false then
                 callPromiseWith args' mutations.${name}
-              else if isFunction mutations.${name} then
-                seq messages.mutationFunctionWarning (
-                  warn "mutation was function in ${self.path}.mutations.${mutatorPath}.${name}" (
-                    callFunctionWith args' mutations.${name}
-                  )
-                )
               else
                 mutations.${name}
             )
@@ -289,7 +265,7 @@ let
       args,
       # Defined options
       options ? self.options,
-      # parameters given explicitly in eval/impl stage
+      # parameters given explicitly in eval/call stage
       params ? { },
       # calls the given promise (pre-applied with `args`)
       callPromise,
@@ -316,36 +292,21 @@ let
               inherit name;
               value = addErrorContext context (
                 option.type.check (
-                  if option ? mergeFunc then
-                    throw messages.mergeFuncError
-                  else
-                    let
-                      result = option.merge (computeMutators {
-                        inherit
-                          name
-                          option
-                          self
-                          args
-                          params
-                          ;
-                        # include default as a mutator
-                        ${if option ? default || option ? defaultFunc then "default" else null} =
-                          if option ? defaultFunc then
-                            if option ? default then
-                              seq messages.defaultFuncAndDefaultWarning (
-                                warn "defaultFunc AND default in ${self.path}.${name}" (callFunctionWith args option.defaultFunc)
-                              )
-                            else
-                              seq messages.defaultFuncOnlyWarning (
-                                warn "defaultFunc in ${self.path}.${name}" (callFunctionWith args option.defaultFunc)
-                              )
-                          else if option.default.__adiosPromise or false then
-                            callPromise option.default
-                          else
-                            option.default;
-                      });
-                    in
-                    if result.__adiosPromise or false then callPromise result else result
+                  let
+                    result = option.merge (computeMutators {
+                      inherit
+                        name
+                        option
+                        self
+                        args
+                        params
+                        ;
+                      # include default as a mutator
+                      ${if option ? default then "default" else null} =
+                        if option.default.__adiosPromise or false then callPromise option.default else option.default;
+                    });
+                  in
+                  if result.__adiosPromise or false then callPromise result else result
                 )
               );
             }
@@ -373,20 +334,6 @@ let
               value = addErrorContext context (option.type.check params.${name});
             }
           ]
-        else if option ? defaultFunc then
-          (
-            v:
-            if option ? default then
-              seq messages.defaultFuncAndDefaultWarning (warn "defaultFunc AND default in ${self.path}.${name}" v)
-            else
-              seq messages.defaultFuncOnlyWarning (warn "defaultFunc in ${self.path}.${name}" v)
-          )
-            [
-              {
-                inherit name;
-                value = addErrorContext context (option.type.check (callFunctionWith args option.defaultFunc));
-              }
-            ]
         # default value
         else if option ? default then
           [
@@ -420,10 +367,6 @@ let
     def:
     let
       errorPrefix = "in definition of '${self.path}'";
-      currentFunctor = {
-        ${if self ? result then "__functor" else null} =
-          _: v: seq messages.calledModuleWarning (warn "tried to call module '${self.path}'" (self v));
-      };
 
       callPromise = callPromiseWith args;
 
@@ -446,21 +389,7 @@ let
 
       # compute args before running assertions to prevent infrec
       args = {
-        inputs = mapAttrs (
-          name: args:
-          if !args ? result then
-            args.options
-          else
-            args.options
-            // {
-              # improves the error message by showing where it was called
-              __functor =
-                _: v:
-                seq messages.calledModuleWarning (
-                  warn "module '${self.path}' tried to call '${inputModules.${name}.path}'" (inputModules.${name} v)
-                );
-            }
-        ) inputArgs;
+        inputs = mapAttrs (name: args: args.options) inputArgs;
         results = mapAttrs (
           name: args:
           args.result
@@ -468,12 +397,10 @@ let
         ) inputArgs;
         # uses self.args to also run assertions
         ${if self ? result then "result" else null} = self.result self.args;
-        options =
-          computeCachedOptions {
-            inherit self args callPromise;
-            ${if evalParams ? ${self.path} then "params" else null} = evalParams.${self.path};
-          }
-          // currentFunctor;
+        options = computeCachedOptions {
+          inherit self args callPromise;
+          ${if evalParams ? ${self.path} then "params" else null} = evalParams.${self.path};
+        };
       };
 
       self = {
@@ -500,18 +427,8 @@ let
           addErrorContext "${errorPrefix}: in attribute 'assertions'" (checkAssertions def.assertions);
 
         # calling this with some args fixpoint returns the module's result
-        ${if def ? result || def ? impl then "result" else null} =
-          if def ? impl then
-            if def ? result then
-              seq messages.implAndResultWarning (
-                warn "impl AND result in ${self.path}" (callCachedFunction def.impl)
-              )
-            else
-              seq messages.implOnlyWarning (warn "impl in ${self.path}" (callCachedFunction def.impl))
-          else if def.result.__adiosPromise or false then
-            callCachedPromise def.result
-          else
-            _: def.result;
+        ${if def ? result then "result" else null} =
+          if def.result.__adiosPromise or false then callCachedPromise def.result else _: def.result;
 
         # calling this with some params computes a new `args` fixpoint
         recomputeArgs =
@@ -538,38 +455,22 @@ let
                 )
             ) self.inputs;
             newArgs = {
-              inputs = mapAttrs (
-                name: args:
-                if !args ? result then
-                  args.options
-                else
-                  args.options
-                  // {
-                    # improves the error message by showing where it was called
-                    __functor =
-                      _: v:
-                      seq messages.calledModuleWarning (
-                        warn "module '${self.path}' tried to call '${inputModules.${name}.path}'" (inputModules.${name} v)
-                      );
-                  }
-              ) inputArgs;
+              inputs = mapAttrs (name: args: args.options) inputArgs;
               results = mapAttrs (
                 name: args:
                 args.result
                   or (throw "module '${self.path}' tried to access 'results.${name}', but input module '${inputModules.${name}.path}' has no result")
               ) inputArgs;
               ${if self ? result then "result" else null} = self.result newArgs;
-              options =
-                recomputeOptions {
-                  inherit self callPromise;
-                  args = newArgs;
-                  params =
-                    if evalParams ? ${self.path} then
-                      mergeOptionsUnchecked self.options evalParams.${self.path} params
-                    else
-                      params;
-                }
-                // currentFunctor;
+              options = recomputeOptions {
+                inherit self callPromise;
+                args = newArgs;
+                params =
+                  if evalParams ? ${self.path} then
+                    mergeOptionsUnchecked self.options evalParams.${self.path} params
+                  else
+                    params;
+              };
             };
           in
           if !self ? assertions then
@@ -579,13 +480,13 @@ let
 
         # given some set of params, compute a new args fixpoint, then call
         # self.result with those args
-        ${if def ? result || def ? impl then "__functor" else null} =
-          _: implParams:
-          if implParams == { } then
-            # Reuse existing args if impl isn't being passed anything new
+        ${if def ? result then "__functor" else null} =
+          _: params:
+          if params == { } then
+            # Reuse existing args if not being passed anything new
             self.args.result
           else
-            (self.recomputeArgs implParams).result;
+            (self.recomputeArgs params).result;
 
       };
     in

@@ -100,7 +100,6 @@ let
     seq
     trace
     ;
-  warn = builtins.warn or trace;
 
   joinKeys = list: concatStringsSep ", " (map (e: "'${e}'") list);
 
@@ -177,12 +176,6 @@ let
     in
     recurse 0;
 
-  typedefMessage = trace ''
-    At least one of your Adios modules used `types.typedef` or `types.typedef'`.
-    These functions have been deprecated in favor of `types.new`.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-typedef-function'' null;
   nullMessage = trace ''
     At least one of your Adios typechecks returned null.
     On success, typechecks should now return a string.
@@ -216,33 +209,6 @@ fix (self: {
           seq nullMessage v
         else
           throw (explain v);
-    };
-
-  # Undocumented - remove.
-  typedef =
-    # Name of the type as a string
-    name:
-    # Basic verification function returning a bool.
-    verify:
-    seq typedefMessage self.new {
-      inherit name verify;
-    };
-
-  # Undocumented - remove.
-  typedef' =
-    # Name of the type as a string
-    name:
-    # Verification function returning null on success & a string with error message on error.
-    verify:
-    seq typedefMessage self.new {
-      inherit name;
-      verify =
-        v:
-        let
-          result = verify v;
-        in
-        if result == true then true else false;
-      explain = verify;
     };
 
   # Undocumented. Maybe remove this in favor of `notOfType`
@@ -419,8 +385,6 @@ fix (self: {
     name = "type";
     verify = v: v ? name && isString v.name && v ? verify && isFunction v.verify;
   };
-
-  optional = warn "Adios type 'optional<t>' has been renamed to 'nullOr<t>'" self.nullOr;
 
   /**
     Accepts either `null`, or values accepted by `<t>`.
