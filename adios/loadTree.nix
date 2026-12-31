@@ -15,13 +15,10 @@ let
     isString
     listToAttrs
     mapAttrs
-    seq
     split
     substring
     tail
     ;
-
-  warn = builtins.warn or builtins.trace;
 
   # call a function/promise with only its supported attributes
   # we call a bunch of functions with the same args, and re-call one function with
@@ -370,10 +367,6 @@ let
     def:
     let
       errorPrefix = "in definition of '${self.path}'";
-      currentFunctor = {
-        ${if self ? result then "__functor" else null} =
-          _: v: seq messages.calledModuleWarning (warn "tried to call module '${self.path}'" (self v));
-      };
 
       callPromise = callPromiseWith args;
 
@@ -396,21 +389,7 @@ let
 
       # compute args before running assertions to prevent infrec
       args = {
-        inputs = mapAttrs (
-          name: args:
-          if !args ? result then
-            args.options
-          else
-            args.options
-            // {
-              # improves the error message by showing where it was called
-              __functor =
-                _: v:
-                seq messages.calledModuleWarning (
-                  warn "module '${self.path}' tried to call '${inputModules.${name}.path}'" (inputModules.${name} v)
-                );
-            }
-        ) inputArgs;
+        inputs = mapAttrs (name: args: args.options) inputArgs;
         results = mapAttrs (
           name: args:
           args.result
@@ -418,12 +397,10 @@ let
         ) inputArgs;
         # uses self.args to also run assertions
         ${if self ? result then "result" else null} = self.result self.args;
-        options =
-          computeCachedOptions {
-            inherit self args callPromise;
-            ${if evalParams ? ${self.path} then "params" else null} = evalParams.${self.path};
-          }
-          // currentFunctor;
+        options = computeCachedOptions {
+          inherit self args callPromise;
+          ${if evalParams ? ${self.path} then "params" else null} = evalParams.${self.path};
+        };
       };
 
       self = {
@@ -478,38 +455,22 @@ let
                 )
             ) self.inputs;
             newArgs = {
-              inputs = mapAttrs (
-                name: args:
-                if !args ? result then
-                  args.options
-                else
-                  args.options
-                  // {
-                    # improves the error message by showing where it was called
-                    __functor =
-                      _: v:
-                      seq messages.calledModuleWarning (
-                        warn "module '${self.path}' tried to call '${inputModules.${name}.path}'" (inputModules.${name} v)
-                      );
-                  }
-              ) inputArgs;
+              inputs = mapAttrs (name: args: args.options) inputArgs;
               results = mapAttrs (
                 name: args:
                 args.result
                   or (throw "module '${self.path}' tried to access 'results.${name}', but input module '${inputModules.${name}.path}' has no result")
               ) inputArgs;
               ${if self ? result then "result" else null} = self.result newArgs;
-              options =
-                recomputeOptions {
-                  inherit self callPromise;
-                  args = newArgs;
-                  params =
-                    if evalParams ? ${self.path} then
-                      mergeOptionsUnchecked self.options evalParams.${self.path} params
-                    else
-                      params;
-                }
-                // currentFunctor;
+              options = recomputeOptions {
+                inherit self callPromise;
+                args = newArgs;
+                params =
+                  if evalParams ? ${self.path} then
+                    mergeOptionsUnchecked self.options evalParams.${self.path} params
+                  else
+                    params;
+              };
             };
           in
           if !self ? assertions then

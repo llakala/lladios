@@ -27,13 +27,6 @@ let
       vType;
 in
 {
-  calledModuleWarning = traceMessage ''
-    Calling modules directly within an Adios tree has been deprecated.
-    Instead, the options for an input should be specified inside `inputs.$name.options`. The result is then stored in `results.$name`.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-format-for-calling-options'';
-
   awaitWarning = traceMessage ''
     At least one of your Adios modules used 'promise.map', which has been renamed to 'await'.
 
