@@ -71,15 +71,7 @@ let
         tree = loadTree tree null root;
       in
       canonicalize tree;
-    __functor =
-      _: root:
-      {
-        options ? { },
-      }:
-      let
-        tree = loadTree tree options root;
-      in
-      seq messages.callingAdiosWarning tree;
+    __functor = _: root: messages.callingAdiosError;
   };
 
 in
