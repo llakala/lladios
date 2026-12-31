@@ -64,11 +64,6 @@ in
     See the lladios changelog for rationale and a migration guide:
     https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-module-structure'';
 
-  withPrioError = throw ''
-    `adios.merge.general.withPrio` has been renamed to `adios.merge.general.withOrder`
-    This is because the function really sets ordering info, not priority,
-    and we may wish to add a withPrio function in the future'';
-
   mergeFuncError = throw ''
     option defined 'mergeFunc', but this is deprecated in favor of 'merge'.
 

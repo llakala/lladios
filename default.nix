@@ -21,7 +21,6 @@ let
     attrs.recursively = import ./adios/merge/attrs-recursively.nix {
       inherit (types) toPretty;
     };
-    general.withPrio = messages.withPrioError;
     general.withOrder = import ./adios/merge/with-order.nix;
   };
 
