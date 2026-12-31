@@ -1,5 +1,32 @@
 Any new features or breaking changes will be listed here.
 
+# Minimum support version bumped
+
+The plan described in a [previous changelog entry](#minimum-support-bump-in-2027) has been concluded. Adios now only
+aims to evaluate modules that are up-to-date as of commit 516e2a5b286005a0994d5b48f9b79a4b237f3023 (when the last
+breaking change was made).
+
+To more easily track compatibility in the future, Adios now comes with a `version` attribute (currently "2.0"). New
+features (and warnings for new deprecations) will lead to a bump of the minor version. Breaking changes that cause the
+minimum support version to _error_ will lead to a bump of the major version. This is useful for module sets to guarantee
+that the version is in some range.
+
+```nix
+# default.nix
+adios:
+assert
+  # modules in the set require at least this version
+  builtins.versionAtLeast adios.version "2.0"
+  # and they don't guarantee support for a future version
+  && !builtins.versionAtLeast adios.version "3.0"
+  || throw "some-error-message";
+adios.lib.importModules {
+  # ...
+}
+```
+
+Thank you for using Adios! Please reach out if any deprecations have broken your workflow.
+
 # New module structure
 
 Previously, evaluating a module returned a structure that looked like a superset of the original module definition. This
