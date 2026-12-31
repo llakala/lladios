@@ -323,20 +323,8 @@ let
                           params
                           ;
                         # include default as a mutator
-                        ${if option ? default || option ? defaultFunc then "default" else null} =
-                          if option ? defaultFunc then
-                            if option ? default then
-                              seq messages.defaultFuncAndDefaultWarning (
-                                warn "defaultFunc AND default in ${self.path}.${name}" (callFunctionWith args option.defaultFunc)
-                              )
-                            else
-                              seq messages.defaultFuncOnlyWarning (
-                                warn "defaultFunc in ${self.path}.${name}" (callFunctionWith args option.defaultFunc)
-                              )
-                          else if option.default.__adiosPromise or false then
-                            callPromise option.default
-                          else
-                            option.default;
+                        ${if option ? default then "default" else null} =
+                          if option.default.__adiosPromise or false then callPromise option.default else option.default;
                       });
                     in
                     if result.__adiosPromise or false then callPromise result else result
@@ -367,20 +355,6 @@ let
               value = addErrorContext context (option.type.check params.${name});
             }
           ]
-        else if option ? defaultFunc then
-          (
-            v:
-            if option ? default then
-              seq messages.defaultFuncAndDefaultWarning (warn "defaultFunc AND default in ${self.path}.${name}" v)
-            else
-              seq messages.defaultFuncOnlyWarning (warn "defaultFunc in ${self.path}.${name}" v)
-          )
-            [
-              {
-                inherit name;
-                value = addErrorContext context (option.type.check (callFunctionWith args option.defaultFunc));
-              }
-            ]
         # default value
         else if option ? default then
           [

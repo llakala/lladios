@@ -25,7 +25,6 @@ let
         inherit type;
         description = string;
         default = any;
-        defaultFunc = function; # deprecated
         mutatorType = type; # deprecated
         mergeFunc = function;
         merge = function;
