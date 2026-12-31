@@ -34,14 +34,6 @@ in
     See the lladios changelog for rationale and a migration guide:
     https://github.com/llakala/lladios/blob/main/CHANGELOG.md#promises-deprecations'';
 
-  mutatorTypeWarning = traceMessage ''
-    At least one of your Adios modules used 'mutatorType' for an option. This has been deprecated, and 'type' now also
-    applies to individual mutators as well. Options that use a different 'type' and 'mutatorType' should be refactored
-    to use the same type.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#deprecated-mutatortype'';
-
   calledModuleWarning = traceMessage ''
     Calling modules directly within an Adios tree has been deprecated.
     Instead, the options for an input should be specified inside `inputs.$name.options`. The result is then stored in `results.$name`.

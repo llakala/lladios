@@ -210,11 +210,7 @@ let
       default ? null,
     }@mutatorInfo:
     let
-      check =
-        if option ? mutatorType then
-          seq messages.mutatorTypeWarning option.mutatorType.check
-        else
-          option.type.check;
+      inherit (option.type) check;
     in
     (
       if mutatorInfo ? default then

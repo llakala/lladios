@@ -25,7 +25,6 @@ let
         inherit type;
         description = string;
         default = any;
-        mutatorType = type; # deprecated
         mergeFunc = function;
         merge = function;
         mutators = listOf string;
