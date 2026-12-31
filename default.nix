@@ -27,7 +27,7 @@ let
   lib = {
     importModules = import ./adios/lib/importModules.nix { inherit adios; };
     inject = import ./adios/lib/inject.nix;
-    merge = seq messages.mergeMovedWarning merge;
+    merge = messages.mergeMovedError;
   };
 
   promise = {

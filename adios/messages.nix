@@ -40,22 +40,19 @@ in
     See the lladios changelog for rationale and a migration guide:
     https://github.com/llakala/lladios/blob/main/CHANGELOG.md#promise-map-moved'';
 
-  mergeMovedWarning = traceMessage ''
-    'adios.lib.merge' has been moved to 'adios.merge'.
-    The new location allows `merge` to be conveniently destructured in a file's toplevel parameters.
-
-    To see which modules need to be migrated, add `--option abort-on-warn true` to your Nix command
-    of choice. This will print a proper error context and show the offending module name(s).
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#merge-moved'';
-
   callingAdiosWarning = traceMessage ''
     Calling `adios root {}` has been deprecated in favor of a new `adios.eval` API.
     This function only takes `root`, and returns a new module schema that's more user-friendly.
 
     See the lladios changelog for rationale and a migration guide:
     https://github.com/llakala/lladios/blob/main/CHANGELOG.md#new-module-structure'';
+
+  mergeMovedError = throw ''
+    'adios.lib.merge' has been moved to 'adios.merge'.
+    The new location allows `merge` to be conveniently destructured in a file's toplevel parameters.
+
+    See the lladios changelog for rationale and a migration guide:
+    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#merge-moved'';
 
   mkMissingParamsError =
     self: errorContext: options: params:
