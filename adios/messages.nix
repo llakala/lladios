@@ -27,13 +27,6 @@ let
       vType;
 in
 {
-  mutationFunctionWarning = traceMessage ''
-    The function form of `mutations` has been deprecated.
-    To let a mutation read from `args`, use `mutations."/foo".option = promise ()`.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#promises-deprecations'';
-
   calledModuleWarning = traceMessage ''
     Calling modules directly within an Adios tree has been deprecated.
     Instead, the options for an input should be specified inside `inputs.$name.options`. The result is then stored in `results.$name`.

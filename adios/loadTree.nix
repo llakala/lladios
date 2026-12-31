@@ -12,7 +12,6 @@ let
     functionArgs
     intersectAttrs
     isAttrs
-    isFunction
     isString
     listToAttrs
     mapAttrs
@@ -237,12 +236,6 @@ let
             check (
               if mutations.${name}.__adiosPromise or false then
                 callPromiseWith args' mutations.${name}
-              else if isFunction mutations.${name} then
-                seq messages.mutationFunctionWarning (
-                  warn "mutation was function in ${self.path}.mutations.${mutatorPath}.${name}" (
-                    callFunctionWith args' mutations.${name}
-                  )
-                )
               else
                 mutations.${name}
             )
