@@ -192,12 +192,8 @@ let
       };
     in
     _:
-    { from, ... }@inputParams:
-    if from == null then
-      seq messages.modulePathWarning (
-        warn "deprecated module path in ${self.path}" (fetchModuleByPath self.path inputParams.path)
-      )
-    else if functionArgs from == parentFargs then
+    { from, ... }:
+    if functionArgs from == parentFargs then
       # optimize for the common case where functionArgs is just `{ parent }:`
       (from parentArgs).__fetchedAdiosModule
     else

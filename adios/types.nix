@@ -1,7 +1,7 @@
 { korora }:
 
 let
-  inherit (builtins) isFunction isString;
+  inherit (builtins) isFunction;
   inherit (korora)
     any
     attrs
@@ -74,27 +74,16 @@ let
 
     input =
       (struct "input" {
-        # Note: The lack of a type for an input means no type checking done.
-        type = type;
-        path = korora.new {
-          name = "pathstring";
-          verify = isString;
-        };
-        options = attrs;
         from = korora.new {
           name = "from";
           verify = isFunction;
         };
+        options = attrs;
       }).override
         {
-          total = false; # all attributes are optional, the verify function handles one being set
-          verify = attrs: attrs ? path != attrs ? from;
-          explain =
-            attrs:
-            if attrs ? path && attrs ? from then
-              "'path' and 'from' are disjoint for a given input"
-            else
-              "either 'path' or 'from' must be specified for a given input";
+          total = false; # improves performance, since we simply iterate through all specified attributes. TODO: check
+          verify = attrs: attrs ? from;
+          explain = attrs: "'from' must be specified";
         };
 
     mutation = attrs;

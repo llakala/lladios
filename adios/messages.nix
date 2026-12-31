@@ -27,13 +27,6 @@ let
       vType;
 in
 {
-  modulePathWarning = traceMessage ''
-    At least one of your Adios modules used `.path` to specify an input's location in the tree. This
-    has been deprecated in favor of `.from`.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#promises-deprecations'';
-
   mutationFunctionWarning = traceMessage ''
     The function form of `mutations` has been deprecated.
     To let a mutation read from `args`, use `mutations."/foo".option = promise ()`.
