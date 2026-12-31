@@ -802,17 +802,21 @@ fix (self: {
               v: !v ? ${name} || verify v.${name}
             ) partioned.right
             ++ map (
-              name:
-              let
-                verify = types.${name}.verify;
-              in
-              if unknown then
-                v: v ? ${name} && verify v.${name}
-              else
-                # when unknown = false, the first verifier guarantees that all
-                # specified names are unknown, so no need to use ? and check it
-                # again
+              if !unknown && partioned.right == [ ] then
+                # In the common case, the initial condition also ensures that
+                # all known attributes are specified, so rechecking with ? isn't
+                # necessary
+                name:
+                let
+                  verify = types.${name}.verify;
+                in
                 v: verify v.${name}
+              else
+                name:
+                let
+                  verify = types.${name}.verify;
+                in
+                v: v ? ${name} && verify v.${name}
             ) partioned.wrong
             ++ (if verify == null then [ ] else [ verify ]);
         in

@@ -528,6 +528,13 @@ lib.fix (
           expected = null;
         };
 
+        testWithOnlyOptional = {
+          expr = testStruct.inspect {
+            optionalFoo = "goodbye";
+          };
+          expected = "in struct 'testOptionalAttr': missing member 'foo'";
+        };
+
         testWithInvalidOptional = {
           expr = testStruct.inspect {
             foo = "hello";
