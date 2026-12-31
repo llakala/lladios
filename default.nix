@@ -3,7 +3,6 @@ let
     concatLists
     concatStringsSep
     mapAttrs
-    seq
     ;
 
   types = import ./adios/types.nix {
@@ -30,12 +29,9 @@ let
     merge = messages.mergeMovedError;
   };
 
-  promise = {
-    __functor = _: resolve: {
-      __adiosPromise = true;
-      inherit resolve;
-    };
-    map = seq messages.awaitWarning await;
+  promise = resolve: {
+    __adiosPromise = true;
+    inherit resolve;
   };
 
   await = await: {

@@ -5,10 +5,8 @@ let
     filter
     head
     length
-    trace
     ;
 
-  traceMessage = msg: trace msg null;
   printList = list: "[${concatStringsSep ", " list}]";
 
   typeOf =
@@ -27,12 +25,6 @@ let
       vType;
 in
 {
-  awaitWarning = traceMessage ''
-    At least one of your Adios modules used 'promise.map', which has been renamed to 'await'.
-
-    See the lladios changelog for rationale and a migration guide:
-    https://github.com/llakala/lladios/blob/main/CHANGELOG.md#promise-map-moved'';
-
   callingAdiosError = throw ''
     Calling `adios root {}` has been deprecated in favor of a new `adios.eval` API.
     This function only takes `root`, and returns a new module schema that's more user-friendly.
